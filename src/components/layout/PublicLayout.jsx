@@ -1,32 +1,51 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { motion } from 'motion/react';
-import { ArrowUpRight, Compass, Home, Layers, User, UtensilsCrossed } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowUpRight } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { BRAND } from '@/utils/constants';
 import { cn } from '@/lib/cn';
 
-const NAV_LINKS = [
+const DESKTOP_NAV_LINKS = [
   { to: '/plans', label: 'Menu' },
   { to: '/plans/medium-fruit-box', label: 'Boxes' },
   { to: '/plans/fresh-juice', label: 'Juices' },
   { to: '/how-it-works', label: 'How It Works' },
 ];
 
-const MOBILE_TABS = [
-  { to: '/', label: 'Home', icon: Home, exact: true },
-  { to: '/plans', label: 'Menu', icon: UtensilsCrossed },
-  { to: '/plans/medium-fruit-box', label: 'Boxes', icon: Layers },
-  { to: '/how-it-works', label: 'How', icon: Compass },
-];
-
 export function PublicLayout() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
   const orderHref = isAuthenticated ? '/app' : '/plans';
+  const accountHref = isAuthenticated ? '/app' : '/login';
   const [hoveredNav, setHoveredNav] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const mobileDrawerLinks = [
+    { to: '/', label: 'Home' },
+    { to: '/plans', label: 'Menu' },
+    { to: '/plans/medium-fruit-box', label: 'Boxes' },
+    { to: '/plans/fresh-juice', label: 'Juices' },
+    { to: '/how-it-works', label: 'How It Works' },
+    { to: accountHref, label: 'Account' },
+  ];
+
+  // Auto-close mobile drawer whenever route changes
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
 
   return (
     <div className="clay-canvas flex min-h-dvh flex-col text-ink">
@@ -42,13 +61,13 @@ export function PublicLayout() {
             <BrandLogo />
           </Link>
 
-          {/* Center: Borderless links with soft puffy clay active pill */}
+          {/* Center (Desktop): Borderless links with soft puffy clay active pill */}
           <nav
             aria-label="Primary navigation"
             onMouseLeave={() => setHoveredNav(null)}
             className="hidden items-center gap-1 md:flex"
           >
-            {NAV_LINKS.map((item) => {
+            {DESKTOP_NAV_LINKS.map((item) => {
               const active = location.pathname === item.to;
               const showPill = hoveredNav === item.label || (hoveredNav === null && active);
               return (
@@ -60,7 +79,9 @@ export function PublicLayout() {
                   onBlur={() => setHoveredNav(null)}
                   className={cn(
                     'relative rounded-full px-4 py-2 text-[13.5px] font-semibold transition-colors duration-200',
-                    active ? 'text-[#062C1E] dark:text-white' : 'text-[#3F5C50] hover:text-[#062C1E] dark:text-[#bdd8c9] dark:hover:text-white'
+                    active
+                      ? 'text-[#062C1E] dark:text-white'
+                      : 'text-[#3F5C50] hover:text-[#062C1E] dark:text-[#bdd8c9] dark:hover:text-white'
                   )}
                 >
                   {showPill && (
@@ -76,8 +97,8 @@ export function PublicLayout() {
             })}
           </nav>
 
-          {/* Right: Circular clay theme toggle + puffy primary CTA */}
-          <div className="flex shrink-0 items-center gap-2.5">
+          {/* Right (Desktop): Circular clay theme toggle + puffy text CTA */}
+          <div className="hidden shrink-0 items-center gap-2.5 md:flex">
             <ThemeToggle className="h-10 w-10" />
             <Link
               to={orderHref}
@@ -90,52 +111,174 @@ export function PublicLayout() {
               />
             </Link>
           </div>
+
+          {/* Right (Mobile): Compact Icon-Only Order Pill + Animated Hamburger Clay Pill */}
+          <div className="flex shrink-0 items-center gap-2 md:hidden">
+            <Link
+              to={orderHref}
+              aria-label="Order Now"
+              className="group clay-btn-primary relative inline-flex h-10 w-10 items-center justify-center rounded-full"
+            >
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 28 28"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+                className="text-white transition-transform duration-200 group-hover:-translate-y-0.5"
+              >
+                <path
+                  d="M6.5 13.5C6.5 10.5 9.2 8.5 12.2 9.2C13 7.6 15.2 7.5 16.2 9.1C18.8 8.3 21.5 10.4 21.5 13.5"
+                  fill="currentColor"
+                  fillOpacity="0.28"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M4 13.5H24C24 19 19.6 22.5 14 22.5C8.4 22.5 4 19 4 13.5Z"
+                  fill="currentColor"
+                  fillOpacity="0.22"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M8.5 17.5C9.7 19.1 11.7 20 14 20"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeOpacity="0.7"
+                />
+                <path
+                  d="M10.5 24.5H17.5"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M11 5.8C11 4.8 11.8 4.4 11.8 3.4"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M16.5 5.3C16.5 4.3 17.3 3.9 17.3 2.9"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={menuOpen}
+              aria-controls="hb-mobile-drawer"
+              className="inline-flex h-10 w-10 cursor-pointer flex-col items-center justify-center gap-[5px] rounded-full bg-white text-[#062C1E] shadow-[6px_8px_16px_rgba(6,44,30,0.1),inset_2px_2px_4px_rgba(255,255,255,0.95),inset_-1.5px_-1.5px_4px_rgba(6,44,30,0.05)] transition-transform active:scale-95 dark:bg-[#123a2a] dark:text-white dark:shadow-[0_10px_20px_-6px_rgba(0,0,0,0.45),inset_0_1.5px_3px_rgba(255,255,255,0.12)]"
+            >
+              <motion.span
+                animate={menuOpen ? { rotate: 45, y: 7 } : { rotate: 0, y: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="block h-[2px] w-[18px] rounded-full bg-current"
+              />
+              <motion.span
+                animate={menuOpen ? { opacity: 0, scaleX: 0 } : { opacity: 1, scaleX: 1 }}
+                transition={{ duration: 0.16 }}
+                className="block h-[2px] w-[18px] rounded-full bg-current"
+              />
+              <motion.span
+                animate={menuOpen ? { rotate: -45, y: -7 } : { rotate: 0, y: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="block h-[2px] w-[18px] rounded-full bg-current"
+              />
+            </button>
+          </div>
         </header>
       </div>
 
-      <main id="main-content" className="flex-1 pt-[88px] pb-24 md:pb-0">
+      {/* Mobile Slide-Down Clay Hamburger Drawer */}
+      <AnimatePresence>
+        {menuOpen && (
+          <>
+            <motion.div
+              key="mobile-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setMenuOpen(false)}
+              className="fixed inset-0 z-40 bg-[#062C1E]/20 backdrop-blur-[2px] md:hidden"
+              aria-hidden="true"
+            />
+            <motion.nav
+              key="mobile-drawer"
+              id="hb-mobile-drawer"
+              aria-label="Mobile navigation"
+              initial={{ opacity: 0, y: -12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.98 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed top-[80px] right-0 left-0 z-50 mx-4 mt-2 overflow-hidden rounded-[28px] bg-white/95 p-5 shadow-2xl backdrop-blur-xl md:hidden dark:bg-[#0e2e21]/96"
+            >
+              <ul className="space-y-1">
+                {mobileDrawerLinks.map((item) => {
+                  const active = location.pathname === item.to;
+                  return (
+                    <li key={item.label}>
+                      <Link
+                        to={item.to}
+                        onClick={() => setMenuOpen(false)}
+                        className={cn(
+                          'flex items-center justify-between rounded-2xl px-4 py-3 font-display text-[15px] font-bold transition-colors',
+                          active
+                            ? 'clay-pill-active text-[#FF551A]'
+                            : 'text-[#062C1E] hover:bg-[#EFF7F2] dark:text-white dark:hover:bg-white/8'
+                        )}
+                      >
+                        <span>{item.label}</span>
+                        {active && (
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 rounded-full bg-[#FF551A]"
+                          />
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="mt-3 flex items-center justify-between border-t border-[#062C1E]/8 px-4 pt-3.5 pb-3 dark:border-white/10">
+                <span className="text-xs font-semibold text-[#3F5C50] dark:text-[#bdd8c9]">
+                  Appearance
+                </span>
+                <ThemeToggle className="h-9 w-9" />
+              </div>
+
+              <Link
+                to={orderHref}
+                onClick={() => setMenuOpen(false)}
+                className="group clay-btn-primary mt-1 inline-flex h-12 w-full items-center justify-center gap-2 font-display text-sm"
+              >
+                <span>{isAuthenticated ? 'My Box' : 'Order Now'}</span>
+                <ArrowUpRight
+                  className="h-4 w-4 stroke-[2.5] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+            </motion.nav>
+          </>
+        )}
+      </AnimatePresence>
+
+      <main id="main-content" className="flex-1 pt-[88px]">
         <Outlet />
       </main>
-
-      {/* Sleek Floating Claymorphic Pill Mobile Bottom Navigation */}
-      <nav
-        aria-label="Mobile navigation"
-        className="fixed right-4 bottom-3 left-4 z-40 flex h-14 items-center rounded-full bg-white/90 px-2 backdrop-blur-xl shadow-[10px_14px_28px_rgba(6,44,30,0.12),inset_2px_2px_5px_rgba(255,255,255,0.95),inset_-2px_-2px_6px_rgba(6,44,30,0.04)] md:hidden dark:bg-[#0e2e21]/92 dark:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),inset_0_1.5px_3px_rgba(255,255,255,0.12)]"
-        style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
-      >
-        <div className="grid w-full grid-cols-5 items-center">
-          {MOBILE_TABS.map(({ to, label, icon: TabIcon }) => {
-            const active = location.pathname === to;
-            return (
-              <Link
-                key={label}
-                to={to}
-                className={cn(
-                  'relative flex flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold transition-colors',
-                  active
-                    ? 'text-[#FF551A]'
-                    : 'text-[#3F5C50] hover:text-[#062C1E] dark:text-[#bdd8c9] dark:hover:text-white'
-                )}
-              >
-                <TabIcon className="h-[18px] w-[18px]" strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
-                <span>{label}</span>
-              </Link>
-            );
-          })}
-          <Link
-            to={isAuthenticated ? '/app' : '/login'}
-            className={cn(
-              'relative flex flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold transition-colors',
-              location.pathname === '/app' || location.pathname === '/login'
-                ? 'text-[#FF551A]'
-                : 'text-[#3F5C50] hover:text-[#062C1E] dark:text-[#bdd8c9] dark:hover:text-white'
-            )}
-          >
-            <User className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
-            <span>Account</span>
-          </Link>
-        </div>
-      </nav>
 
       {/* Deep Forest Clay Footer */}
       <footer className="mt-8 rounded-t-[36px] bg-gradient-to-b from-[#0A422E] to-[#062C1E] text-white shadow-[0_-12px_32px_-12px_rgba(6,44,30,0.22),inset_0_2px_4px_rgba(255,255,255,0.12)]">
