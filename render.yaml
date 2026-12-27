@@ -73,7 +73,7 @@ services:
     name: healthy-bites-api
     runtime: node
     plan: free
-    buildCommand: npm ci
+    buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true
@@ -81,7 +81,7 @@ services:
       - key: NODE_VERSION
         value: 22
       - key: SERVE_STATIC
-        value: "false"
+        value: "true"
       - key: BREVO_SENDER_NAME
         value: Healthy Bites
       # Fill these securely in Render Dashboard > Environment:

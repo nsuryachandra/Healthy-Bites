@@ -17,6 +17,7 @@
  */
 
 import http from 'node:http';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -466,7 +467,14 @@ async function serveStaticFile(reqPath, res) {
   res.end(content);
 }
 
-export function createAppServer({ serveStatic = process.env.SERVE_STATIC === 'true' } = {}) {
+function resolveServeStaticDefault() {
+  const raw = (process.env.SERVE_STATIC || '').trim().toLowerCase();
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return true;
+}
+
+export function createAppServer({ serveStatic = resolveServeStaticDefault() } = {}) {
   return http.createServer(async (req, res) => {
     const method = (req.method || 'GET').toUpperCase();
     const origin = req.headers.origin || '';
@@ -526,6 +534,13 @@ export function createAppServer({ serveStatic = process.env.SERVE_STATIC === 'tr
       }
 
       if (serveStatic && (method === 'GET' || method === 'HEAD')) {
+        if (!existsSync(path.join(DIST_DIR, 'index.html'))) {
+          sendJson(res, 503, {
+            error:
+              'Frontend build (dist/index.html) is missing. Set Render Build Command to: npm ci && npm run build',
+          });
+          return;
+        }
         await serveStaticFile(urlPath, res);
         return;
       }
