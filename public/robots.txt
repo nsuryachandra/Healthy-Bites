@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /admin/
+Disallow: /reset-password
+Disallow: /verify-email
+
+Sitemap: https://YOUR_PRODUCTION_DOMAIN/sitemap.xml

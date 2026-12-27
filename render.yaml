@@ -1,0 +1,101 @@
+# Healthy Bites — Render Blueprint (Infrastructure as Code)
+# Developed & published by AiRus Solutions.
+#
+# Architecture:
+#   1. healthy-bites-web  -> Render Static Site (React + Vite SPA from ./dist)
+#   2. healthy-bites-api  -> Render Node Web Service (Brevo email, push hook, /api/health)
+#   3. Database / Auth / Storage / Realtime -> Supabase PostgreSQL (configured externally)
+#
+# Tip: For a single-service deployment instead of two services, set SERVE_STATIC=true
+# on healthy-bites-api and build with `npm ci && npm run build`.
+# See docs/RENDER_DEPLOYMENT.md for complete step-by-step instructions.
+
+services:
+  # ------------------------------------------------------------------
+  # FRONTEND — React + Vite Static Site
+  # ------------------------------------------------------------------
+  - type: web
+    name: healthy-bites-web
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    pullRequestPreviewsEnabled: true
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: VITE_APP_NAME
+        value: Healthy Bites
+      - key: VITE_PUBLISHER_NAME
+        value: AiRus Solutions
+      - key: VITE_APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: VITE_MOBILE_REDIRECT_URL
+        value: com.airussolutions.healthybites://auth/callback
+      - key: VITE_FCM_ENABLED
+        value: "false"
+      # Fill these in Render Dashboard > Environment (never commit secrets):
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: VITE_APP_URL
+        sync: false
+      - key: VITE_API_URL
+        sync: false
+
+  # ------------------------------------------------------------------
+  # BACKEND — Node.js API (Brevo Email, Push Hook, Health Check)
+  # ------------------------------------------------------------------
+  - type: web
+    name: healthy-bites-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: SERVE_STATIC
+        value: "false"
+      - key: BREVO_SENDER_NAME
+        value: Healthy Bites
+      # Fill these securely in Render Dashboard > Environment:
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: FCM_SERVICE_ACCOUNT_JSON
+        sync: false

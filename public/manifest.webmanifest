@@ -1,0 +1,17 @@
+{
+  "name": "Healthy Bites",
+  "short_name": "Healthy Bites",
+  "description": "26-day healthy food subscriptions by Healthy Bites (AiRus Solutions).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8F7EF",
+  "theme_color": "#234B37",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

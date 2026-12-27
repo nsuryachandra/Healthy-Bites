@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Healthy Bites</title>
+    <meta
+      name="description"
+      content="Chicken protein bowls, cold-pressed juices & orchard fruit boxes on flexible 26-day plans. Developed and published by AiRus Solutions."
+    />
+    <meta name="theme-color" content="#062C1E" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Healthy Bites" />
+    <meta
+      property="og:description"
+      content="Chicken protein bowls, cold-pressed juices & orchard fruit boxes delivered on flexible 26-day plans."
+    />
+    <meta property="og:site_name" content="Healthy Bites" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Serif:ital@1&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Prevent theme flash on initial render (default: crisp optic white light) -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('hb-theme');
+          var theme = stored === 'dark' || stored === 'light' ? stored : 'light';
+          if (stored === 'system') {
+            theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#041C13' : '#FFFFFF');
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-bg text-ink antialiased selection:bg-[#FFC700] selection:text-[#062C1E]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
