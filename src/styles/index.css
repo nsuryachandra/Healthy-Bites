@@ -474,9 +474,15 @@
 }
 
 .hb-skeleton {
-  background: linear-gradient(90deg, #e6f4ec 25%, #f5fbf7 50%, #e6f4ec 75%);
+  background: linear-gradient(90deg, #e4f2e9 25%, #f7fcf9 50%, #e4f2e9 75%);
   background-size: 200% 100%;
-  animation: hb-shimmer 1.5s ease-in-out infinite;
+  animation: hb-shimmer 1.4s ease-in-out infinite;
+}
+
+.dark .hb-skeleton {
+  background: linear-gradient(90deg, #0c2b1f 25%, #164432 50%, #0c2b1f 75%);
+  background-size: 200% 100%;
+  animation: hb-shimmer 1.4s ease-in-out infinite;
 }
 
 .hb-skip-link {
