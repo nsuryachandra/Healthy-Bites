@@ -14,6 +14,9 @@ const PlansPage = lazy(() => import('@/routes/public/PlansPage').then((m) => ({ 
 const ProductDetailPage = lazy(() =>
   import('@/routes/public/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
 );
+const QrPosterPage = lazy(() =>
+  import('@/routes/public/QrPosterPage').then((m) => ({ default: m.QrPosterPage }))
+);
 const AboutPage = lazy(() => import('@/routes/public/AboutPage').then((m) => ({ default: m.AboutPage })));
 const HowItWorksPage = lazy(() =>
   import('@/routes/public/HowItWorksPage').then((m) => ({ default: m.HowItWorksPage }))
@@ -149,6 +152,9 @@ export function AppRouter() {
             <Route path="/account-deletion" element={<AccountDeletionPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
+
+          {/* Temporary downloadable QR poster route */}
+          <Route path="/qr" element={<QrPosterPage />} />
 
           {/* Auth & Mobile Onboarding screens */}
           <Route path="/welcome" element={<WelcomeOnboardingPage />} />

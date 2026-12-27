@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowUpRight, Compass, Layers, ShoppingBag, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { ArrowUpRight, Compass, Home, Layers, User, UtensilsCrossed } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -16,7 +16,7 @@ const NAV_LINKS = [
 ];
 
 const MOBILE_TABS = [
-  { to: '/', label: 'Home', icon: Sparkles, exact: true },
+  { to: '/', label: 'Home', icon: Home, exact: true },
   { to: '/plans', label: 'Menu', icon: UtensilsCrossed },
   { to: '/plans/medium-fruit-box', label: 'Boxes', icon: Layers },
   { to: '/how-it-works', label: 'How', icon: Compass },
@@ -93,38 +93,46 @@ export function PublicLayout() {
         </header>
       </div>
 
-      <main id="main-content" className="flex-1 pt-[88px] pb-[72px] md:pb-0">
+      <main id="main-content" className="flex-1 pt-[88px] pb-24 md:pb-0">
         <Outlet />
       </main>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Sleek Floating Claymorphic Pill Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 rounded-t-3xl bg-white/92 backdrop-blur-xl shadow-[0_-8px_24px_rgba(6,44,30,0.08)] md:hidden hb-safe-bottom dark:bg-[#0e2e21]/92"
+        className="fixed right-4 bottom-3 left-4 z-40 flex h-14 items-center rounded-full bg-white/90 px-2 backdrop-blur-xl shadow-[10px_14px_28px_rgba(6,44,30,0.12),inset_2px_2px_5px_rgba(255,255,255,0.95),inset_-2px_-2px_6px_rgba(6,44,30,0.04)] md:hidden dark:bg-[#0e2e21]/92 dark:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),inset_0_1.5px_3px_rgba(255,255,255,0.12)]"
+        style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <div className="grid grid-cols-5">
-          {MOBILE_TABS.map(({ to, label, icon: TabIcon, exact }) => {
-            const active = exact ? location.pathname === to : location.pathname === to;
+        <div className="grid w-full grid-cols-5 items-center">
+          {MOBILE_TABS.map(({ to, label, icon: TabIcon }) => {
+            const active = location.pathname === to;
             return (
               <Link
                 key={label}
                 to={to}
                 className={cn(
-                  'flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-semibold transition-colors',
-                  active ? 'text-[#FF551A]' : 'text-[#3F5C50] dark:text-[#bdd8c9]'
+                  'relative flex flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold transition-colors',
+                  active
+                    ? 'text-[#FF551A]'
+                    : 'text-[#3F5C50] hover:text-[#062C1E] dark:text-[#bdd8c9] dark:hover:text-white'
                 )}
               >
-                <TabIcon className="h-[19px] w-[19px]" strokeWidth={active ? 2.4 : 1.8} aria-hidden="true" />
+                <TabIcon className="h-[18px] w-[18px]" strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
                 <span>{label}</span>
               </Link>
             );
           })}
           <Link
-            to={orderHref}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-semibold text-[#3F5C50] hover:text-[#FF551A] dark:text-[#bdd8c9]"
+            to={isAuthenticated ? '/app' : '/login'}
+            className={cn(
+              'relative flex flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold transition-colors',
+              location.pathname === '/app' || location.pathname === '/login'
+                ? 'text-[#FF551A]'
+                : 'text-[#3F5C50] hover:text-[#062C1E] dark:text-[#bdd8c9] dark:hover:text-white'
+            )}
           >
-            <ShoppingBag className="h-[19px] w-[19px]" strokeWidth={1.8} aria-hidden="true" />
-            <span>{isAuthenticated ? 'Portal' : 'Order'}</span>
+            <User className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+            <span>Account</span>
           </Link>
         </div>
       </nav>

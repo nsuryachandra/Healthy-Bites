@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Bell, CalendarDays, CheckCircle2, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { Bell, CalendarDays, CheckCircle2, Leaf, Lock, ShieldCheck } from 'lucide-react';
 import { CANONICAL_PRODUCTS } from '@/utils/constants';
 import { formatINR } from '@/utils/money';
 import { cn } from '@/lib/cn';
@@ -40,7 +40,7 @@ function PlansMiniUi({ interactive, className }) {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-accent uppercase">
-            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            <Leaf className="h-3 w-3" aria-hidden="true" />
             Active plan
           </span>
           <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[10px] font-bold text-accent tabular-nums">
