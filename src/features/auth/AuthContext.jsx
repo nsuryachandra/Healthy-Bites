@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { fetchProfile, fetchUserRoles } from '@/services/profileService';
-import { canAccessAdmin, canModifySensitiveSettings, isEmailVerified } from '@/utils/permissions';
+import { canAccessAdmin, canAccessRider, canModifySensitiveSettings, isEmailVerified } from '@/utils/permissions';
 
 const AuthContext = createContext(null);
 
@@ -27,11 +27,12 @@ export function AuthProvider({ children }) {
     try {
       const [userProfile, userRoles] = await Promise.all([
         fetchProfile(nextUser.id),
-        fetchUserRoles(nextUser.id),
+        fetchUserRoles(nextUser.id, { throwOnError: true }),
       ]);
       setProfile(userProfile);
       setRoles(userRoles);
     } catch (err) {
+      // Do NOT wipe existing roles on transient network failure
       console.error('Failed to hydrate profile/roles:', err);
     } finally {
       setLoading(false);
@@ -59,10 +60,13 @@ export function AuthProvider({ children }) {
     };
   }, [hydrateUser]);
 
-  const signUp = useCallback(async ({ fullName, email, phone, password }) => {
+  const signUp = useCallback(async ({ fullName, email, phone, password, signupRole = 'customer' }) => {
     if (!supabase) {
-      throw new Error('Supabase is not configured yet. Add credentials to .env.local.');
+      throw new Error('Supabase is not configured yet. Add credentials to .env.');
     }
+    // SECURITY: Public signup can ONLY request 'customer' or pending 'rider' application.
+    // 'admin' and 'owner' are strictly forbidden here and enforced in PostgreSQL.
+    const safeRole = signupRole === 'rider' ? 'rider' : 'customer';
     const { data, error } = await supabase.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
@@ -71,6 +75,7 @@ export function AuthProvider({ children }) {
         data: {
           full_name: fullName.trim(),
           phone: phone.trim(),
+          signup_role: safeRole,
         },
       },
     });
@@ -143,6 +148,7 @@ export function AuthProvider({ children }) {
       isEmailVerified: isEmailVerified(user),
       isAdmin: canAccessAdmin(roles),
       isOwner: canModifySensitiveSettings(roles),
+      isRider: canAccessRider(roles),
       isSuspended: Boolean(profile?.is_suspended),
       isConfigured: isSupabaseConfigured,
       signUp,

@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowRight,
+  Bike,
+  CalendarClock,
   CheckCircle2,
   CreditCard,
   IndianRupee,
@@ -36,8 +39,11 @@ export function AdminOverviewPage() {
     { label: 'Approved revenue', value: formatINR(Number(metrics?.approved_revenue_paise ?? 0)), icon: IndianRupee },
     { label: 'Approved payments', value: metrics?.approved_payments ?? 0, icon: CheckCircle2 },
     { label: 'Rejected payments', value: metrics?.rejected_payments ?? 0, icon: XCircle },
+    { label: "Today's deliveries", value: metrics?.todays_deliveries ?? 0, icon: CalendarClock },
     { label: 'Upcoming deliveries', value: metrics?.upcoming_deliveries ?? 0, icon: Truck },
     { label: 'Completed deliveries', value: metrics?.completed_deliveries ?? 0, icon: CheckCircle2 },
+    { label: 'Failed deliveries', value: metrics?.failed_deliveries ?? 0, icon: AlertTriangle, highlight: (metrics?.failed_deliveries ?? 0) > 0 },
+    { label: 'Active riders', value: metrics?.active_riders ?? 0, icon: Bike },
   ];
 
   return (

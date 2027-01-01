@@ -82,15 +82,75 @@ export async function submitManualPayment({ paymentRecordId, utrReference, payer
   if (error) throw error;
 
   let evidence = null;
+  let evidenceError = null;
   if (file && userId) {
-    evidence = await ManualUpiPaymentProvider.submitEvidence({
-      paymentRecordId,
-      userId,
-      file,
-    });
+    try {
+      evidence = await ManualUpiPaymentProvider.submitEvidence({
+        paymentRecordId,
+        userId,
+        file,
+      });
+    } catch (err) {
+      evidenceError = err;
+    }
   }
 
-  return { payment: data, evidence };
+  return { payment: data, evidence, evidenceError };
+}
+
+export async function attachPaymentEvidenceRetry({ paymentRecordId, userId, file }) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  return ManualUpiPaymentProvider.submitEvidence({ paymentRecordId, userId, file });
+}
+
+export async function createMultiSubscriptionBatch({ items, addressId }) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('create_multi_subscription_batch', {
+    p_items: items.map((item) => ({
+      product_id: item.productId,
+      delivery_window: item.deliveryWindow || 'MORNING',
+      delivery_window_label: item.deliveryWindowLabel || null,
+      preferred_start_date: item.preferredStartDate || null,
+    })),
+    p_address_id: addressId,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function submitBatchPayment({ batchId, utrReference, payerNote, file, userId, firstPaymentId }) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('submit_batch_payment', {
+    p_batch_id: batchId,
+    p_utr_reference: utrReference.trim(),
+    p_payer_note: payerNote?.trim() || null,
+  });
+  if (error) throw error;
+
+  let evidence = null;
+  let evidenceError = null;
+  if (file && userId && firstPaymentId) {
+    try {
+      evidence = await ManualUpiPaymentProvider.submitEvidence({
+        paymentRecordId: firstPaymentId,
+        userId,
+        file,
+      });
+    } catch (err) {
+      evidenceError = err;
+    }
+  }
+  return { batch: data, evidence, evidenceError };
+}
+
+export async function approveBatchPaymentAdmin({ batchId, reviewNote = '' }) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('approve_batch_and_activate', {
+    p_batch_id: batchId,
+    p_review_note: reviewNote?.trim() || null,
+  });
+  if (error) throw error;
+  return data;
 }
 
 /**

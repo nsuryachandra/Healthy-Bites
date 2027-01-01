@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -8,6 +9,7 @@ import { useToast } from '@/components/shared/ToastProvider';
 import {
   fetchAdminCancellationRequests,
   fetchAdminSubscriptions,
+  regenerateSubscriptionDeliveries,
   resolveCancellationRequest,
 } from '@/services/adminService';
 import { SUBSCRIPTION_STATUS_META } from '@/utils/constants';
@@ -41,6 +43,19 @@ export function AdminSubscriptionsPage() {
       toast.success('Cancellation request updated');
     },
     onError: (err) => toast.error('Action failed', toUserFriendlyError(err)),
+  });
+
+  const regenMutation = useMutation({
+    mutationFn: regenerateSubscriptionDeliveries,
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-deliveries'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-subscriptions'] });
+      toast.success(
+        'Delivery schedule synced',
+        `Created ${res?.created ?? 0} missing delivery row(s). Total: ${res?.total ?? 0}.`
+      );
+    },
+    onError: (err) => toast.error('Could not generate deliveries', toUserFriendlyError(err)),
   });
 
   const pendingCancellations = cancellations.filter((c) => c.status === 'PENDING');
@@ -112,12 +127,13 @@ export function AdminSubscriptionsPage() {
                 <th className="px-5 py-3.5">Amount</th>
                 <th className="px-5 py-3.5">Dates</th>
                 <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5 text-right">Schedule</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {subscriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-ink-secondary">
+                  <td colSpan={6} className="px-5 py-8 text-center text-ink-secondary">
                     No subscriptions found.
                   </td>
                 </tr>
@@ -141,6 +157,21 @@ export function AdminSubscriptionsPage() {
                     </td>
                     <td className="px-5 py-4">
                       <Badge {...(SUBSCRIPTION_STATUS_META[sub.status] || { label: sub.status })} />
+                    </td>
+                    <td className="px-5 py-4 text-right whitespace-nowrap">
+                      {sub.status === 'ACTIVE' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={regenMutation.isPending && regenMutation.variables === sub.id}
+                          onClick={() => regenMutation.mutate(sub.id)}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          Recover deliveries
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-ink-muted">—</span>
+                      )}
                     </td>
                   </tr>
                 ))

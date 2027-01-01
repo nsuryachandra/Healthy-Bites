@@ -97,3 +97,58 @@ export async function uploadProductImage(file, slug) {
   const { data } = supabase.storage.from('product-images').getPublicUrl(path);
   return { path, publicUrl: data.publicUrl };
 }
+
+export async function archiveProductAdmin(productId, archive = true) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('products')
+    .update({
+      is_available: !archive,
+      archived_at: archive ? new Date().toISOString() : null,
+    })
+    .eq('id', productId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchCategories() {
+  if (!isSupabaseConfigured || !supabase) {
+    return [
+      { id: 'cat-1', slug: 'fruit-box', name: 'Fruit Box', default_delivery_window: 'MORNING' },
+      { id: 'cat-2', slug: 'beverage', name: 'Beverage', default_delivery_window: 'AFTERNOON' },
+      { id: 'cat-3', slug: 'protein-bowl', name: 'Protein Bowl', default_delivery_window: 'EVENING' },
+    ];
+  }
+  const { data, error } = await supabase
+    .from('categories')
+    .select('*')
+    .order('display_order', { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function upsertCategoryAdmin(payload) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { id, ...fields } = payload;
+  if (id) {
+    const { data, error } = await supabase.from('categories').update(fields).eq('id', id).select().single();
+    if (error) throw error;
+    return data;
+  }
+  const { data, error } = await supabase.from('categories').insert(fields).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function addProductGalleryImage({ productId, imageUrl, altText = '', displayOrder = 0 }) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('product_images')
+    .insert({ product_id: productId, image_url: imageUrl, alt_text: altText, display_order: displayOrder })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}

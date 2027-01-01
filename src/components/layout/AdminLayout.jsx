@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  Bike,
   Boxes,
   CreditCard,
   FileClock,
   LayoutDashboard,
   LogOut,
+  Map,
+  MapPin,
   Menu,
   PackageCheck,
   Settings,
@@ -14,11 +17,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { ConfigBanner } from '@/components/shared/ConfigBanner';
 import { useAuth } from '@/features/auth/AuthContext';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { fetchAdminOverviewMetrics } from '@/services/adminService';
 import { cn } from '@/lib/cn';
 
@@ -27,6 +31,9 @@ const ADMIN_NAV = [
   { to: '/admin/payments', label: 'Payment Queue', icon: CreditCard, badgeKey: 'pending_payments' },
   { to: '/admin/subscriptions', label: 'Subscriptions', icon: PackageCheck },
   { to: '/admin/deliveries', label: 'Deliveries', icon: Truck },
+  { to: '/admin/riders', label: 'Riders', icon: Bike },
+  { to: '/admin/live-map', label: 'Live Map', icon: Map },
+  { to: '/admin/zones', label: 'Service Areas', icon: MapPin },
   { to: '/admin/customers', label: 'Customers', icon: Users },
   { to: '/admin/products', label: 'Products', icon: Boxes },
   { to: '/admin/notifications', label: 'Notifications', icon: Bell },
@@ -38,12 +45,32 @@ export function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { user, profile, isOwner, signOut } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { data: metrics } = useQuery({
     queryKey: ['admin-overview-metrics'],
     queryFn: fetchAdminOverviewMetrics,
     refetchInterval: 60000,
   });
+
+  // Realtime updates for admin payment queue & deliveries
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+    const channel = supabase
+      .channel('admin-live-ops')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_records' }, () => {
+        queryClient.invalidateQueries({ queryKey: ['admin-overview-metrics'] });
+        queryClient.invalidateQueries({ queryKey: ['admin-payments'] });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, () => {
+        queryClient.invalidateQueries({ queryKey: ['admin-overview-metrics'] });
+        queryClient.invalidateQueries({ queryKey: ['admin-deliveries'] });
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
 
   const handleSignOut = async () => {
     await signOut();

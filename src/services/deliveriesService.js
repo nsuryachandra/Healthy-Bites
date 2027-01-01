@@ -31,9 +31,13 @@ export async function fetchDeliveriesAdmin({ status = '', date = '' } = {}) {
       *,
       profiles:user_id (id, full_name, phone, email),
       subscriptions (
-        id, status, start_date, end_date,
+        id, status, start_date, end_date, delivery_window, delivery_window_label,
         subscription_items (product_name, quantity_label),
         addresses (label, recipient_name, phone, line1, line2, landmark, city, postal_code)
+      ),
+      delivery_assignments (
+        id, status, is_active, rider_id,
+        riders (id, full_name, phone, vehicle_type)
       )
     `
     )

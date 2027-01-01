@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Truck } from 'lucide-react';
+import { Navigation, Truck } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -12,7 +13,16 @@ import { DELIVERY_STATUS_META } from '@/utils/constants';
 import { formatDisplayDate } from '@/utils/dates';
 import { cn } from '@/lib/cn';
 
-const STATUS_TABS = ['ALL', 'SCHEDULED', 'COMPLETED', 'PENDING', 'RESCHEDULED', 'FAILED'];
+const STATUS_TABS = [
+  'ALL',
+  'SCHEDULED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'COMPLETED',
+  'PENDING',
+  'RESCHEDULED',
+  'FAILED',
+];
 
 export function DeliveriesPage() {
   const { user } = useAuth();
@@ -73,25 +83,47 @@ export function DeliveriesPage() {
                   <th className="px-5 py-3.5">Plan</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Notes</th>
+                  <th className="px-5 py-3.5 text-right">Tracking</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filtered.map((del) => (
-                  <tr key={del.id} className="hover:bg-surface-tint/40">
-                    <td className="px-5 py-4 font-semibold text-ink whitespace-nowrap">
-                      {formatDisplayDate(del.scheduled_date)}
-                    </td>
-                    <td className="px-5 py-4 text-ink-secondary">
-                      {del.subscriptions?.subscription_items?.[0]?.product_name || '—'}
-                    </td>
-                    <td className="px-5 py-4">
-                      <Badge {...(DELIVERY_STATUS_META[del.status] || { label: del.status })} />
-                    </td>
-                    <td className="px-5 py-4 text-xs text-ink-secondary">
-                      {del.notes || '—'}
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((del) => {
+                  const isFinal = ['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(del.status);
+                  return (
+                    <tr key={del.id} className="hover:bg-surface-tint/40">
+                      <td className="px-5 py-4 font-semibold text-ink whitespace-nowrap">
+                        {formatDisplayDate(del.scheduled_date)}
+                      </td>
+                      <td className="px-5 py-4 text-ink-secondary">
+                        {del.subscriptions?.subscription_items?.[0]?.product_name || '—'}
+                      </td>
+                      <td className="px-5 py-4">
+                        <Badge {...(DELIVERY_STATUS_META[del.status] || { label: del.status })} />
+                      </td>
+                      <td className="px-5 py-4 text-xs text-ink-secondary">
+                        {del.notes || '—'}
+                      </td>
+                      <td className="px-5 py-4 text-right whitespace-nowrap">
+                        {!isFinal ? (
+                          <Link
+                            to={`/app/deliveries/${del.id}/track`}
+                            className="inline-flex items-center gap-1 rounded-full bg-surface-tint px-3 py-1.5 text-xs font-bold text-forest hover:bg-brand hover:text-brand-ink dark:text-accent"
+                          >
+                            <Navigation className="h-3 w-3" aria-hidden="true" />
+                            Track / OTP
+                          </Link>
+                        ) : (
+                          <Link
+                            to={`/app/deliveries/${del.id}/track`}
+                            className="text-xs font-semibold text-ink-muted hover:text-ink"
+                          >
+                            View
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -31,7 +31,42 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const MAX_BODY_BYTES = 64 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
+const OTP_TTL_MS = 10 * 60_000;
+const OTP_COOLDOWN_MS = 30_000;
+const OTP_MAX_ATTEMPTS = 5;
 const rateBuckets = new Map();
+const otpStore = new Map();
+
+function maskEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  const [local, domain] = clean.split('@');
+  if (!local || !domain) return '***';
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
+function hashOtp(code, salt) {
+  return crypto.createHash('sha256').update(`${salt}:${code}`).digest('hex');
+}
+
+function generateSixDigitOtp() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+export function pruneOtpStore(now = Date.now(), store = otpStore) {
+  for (const [key, entry] of store.entries()) {
+    if (now > entry.expiresAt) store.delete(key);
+  }
+  return store.size;
+}
+
+export function pruneRateBuckets(now = Date.now(), buckets = rateBuckets) {
+  for (const [key, entry] of buckets.entries()) {
+    if (now > entry.resetAt) {
+      buckets.delete(key);
+    }
+  }
+  return buckets.size;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -155,43 +190,100 @@ export function validateEmailPayload(payload) {
   };
 }
 
-export function renderEmailTemplate({ heading, preheader, bodyLines = [], ctaLabel, ctaUrl }) {
+export function renderEmailTemplate({ heading, preheader, bodyLines = [], ctaLabel, ctaUrl, otpCode = '' }) {
   const safeBody = bodyLines
     .map(
       (line) =>
-        `<p style="margin:0 0 14px;color:#062C1E;font-size:15px;line-height:1.6;">${escapeHtml(line)}</p>`
+        `<p style="margin:0 0 12px;color:#3F5C50;font-size:15px;line-height:1.6;">${escapeHtml(line)}</p>`
     )
     .join('');
 
+  const otpBlock = otpCode
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 18px;">
+        <tr>
+          <td align="center" style="background:#EFF7F2;border:1.5px solid #CFE5D7;border-radius:20px;padding:24px 16px;">
+            <p style="margin:0 0 8px;color:#3F5C50;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">Verification Code</p>
+            <p style="margin:0;color:#062C1E;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:38px;font-weight:800;letter-spacing:10px;line-height:1.1;padding-left:10px;">${escapeHtml(otpCode)}</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:14px auto 0;">
+              <tr>
+                <td style="background:#FFC700;color:#062C1E;font-size:11px;font-weight:800;padding:5px 14px;border-radius:999px;letter-spacing:0.04em;">
+                  EXPIRES IN 10 MINUTES
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>`
+    : '';
+
   const cta =
     ctaLabel && ctaUrl
-      ? `<div style="margin:24px 0;">
-          <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#FF551A;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 26px;border-radius:999px;">
-            ${escapeHtml(ctaLabel)}
-          </a>
-         </div>`
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 10px;">
+          <tr>
+            <td style="background:#FF551A;border-radius:999px;">
+              <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:13px 28px;">
+                ${escapeHtml(ctaLabel)}
+              </a>
+            </td>
+          </tr>
+        </table>`
       : '';
 
   return `<!doctype html>
-<html>
-<head><meta charset="utf-8"><title>${escapeHtml(heading)}</title></head>
-<body style="margin:0;padding:24px;background:#F4FAF6;font-family:Inter,Arial,sans-serif;">
-  <span style="display:none;max-height:0;overflow:hidden;">${escapeHtml(preheader || heading)}</span>
-  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #DCEBE2;">
-    <div style="background:#062C1E;padding:24px 28px;">
-      <p style="margin:0;color:#FFFFFF;font-size:14px;font-weight:800;letter-spacing:0.14em;">HEALTHY BITES<span style="color:#FF551A;">.</span></p>
-      <p style="margin:6px 0 0;color:#B7D4C5;font-size:12px;">26-Day Subscription Food Platform · AiRus Solutions</p>
-    </div>
-    <div style="padding:28px;">
-      <h1 style="margin:0 0 16px;color:#062C1E;font-size:22px;line-height:1.3;">${escapeHtml(heading)}</h1>
-      ${safeBody}
-      ${cta}
-    </div>
-    <div style="padding:18px 28px;background:#EFF7F2;border-top:1px solid #DCEBE2;font-size:12px;color:#3F5C50;">
-      Healthy Bites · Developed &amp; published by AiRus Solutions.<br/>
-      Never share passwords, OTPs, or UPI PINs with anyone.
-    </div>
-  </div>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${escapeHtml(heading)}</title>
+</head>
+<body style="margin:0;padding:0;background:#F4FAF6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader || heading)}</span>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4FAF6;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background:#FFFFFF;border-radius:26px;overflow:hidden;border:1px solid #DCEBE2;box-shadow:0 12px 28px rgba(6,44,30,0.08);">
+          <!-- Brand Header -->
+          <tr>
+            <td style="background:#062C1E;padding:22px 26px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="left" style="vertical-align:middle;">
+                    <span style="color:#FFFFFF;font-size:17px;font-weight:800;letter-spacing:0.12em;">HEALTHY BITES<span style="color:#FF551A;">.</span></span>
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;background:#FF551A;color:#FFFFFF;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 11px;border-radius:999px;text-transform:uppercase;">26-Day Plans</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <!-- Main Content -->
+          <tr>
+            <td style="padding:30px 26px 26px;">
+              <h1 style="margin:0 0 12px;color:#062C1E;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-0.02em;">${escapeHtml(heading)}</h1>
+              ${safeBody}
+              ${otpBlock}
+              ${cta}
+              <p style="margin:18px 0 0;color:#6B8075;font-size:12px;line-height:1.55;">
+                Didn&apos;t request this email? You can safely ignore it — never share your OTP code with anyone.
+              </p>
+            </td>
+          </tr>
+          <!-- Footer -->
+          <tr>
+            <td style="background:#EFF7F2;border-top:1px solid #DCEBE2;padding:16px 26px;text-align:center;">
+              <p style="margin:0;color:#3F5C50;font-size:12px;font-weight:600;">
+                Fresh Bowls · Cold-Pressed Juices · Fruit Boxes
+              </p>
+              <p style="margin:5px 0 0;color:#6B8075;font-size:11px;">
+                Healthy Bites · Developed &amp; published by AiRus Solutions
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
@@ -204,8 +296,39 @@ function timingSafeMatch(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+export function validateSupportPayload(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, error: 'Invalid JSON payload.' };
+  }
+  const name = String(payload.name || '').trim();
+  const email = String(payload.email || '').trim();
+  const phone = String(payload.phone || '').trim();
+  const subject = String(payload.subject || '').trim();
+  const message = String(payload.message || '').trim();
+
+  if (name.length < 2 || name.length > 120) {
+    return { ok: false, error: 'Name must be between 2 and 120 characters.' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) {
+    return { ok: false, error: 'A valid email address is required.' };
+  }
+  if (phone && !/^[+]?[0-9\s-]{10,15}$/.test(phone)) {
+    return { ok: false, error: 'Enter a valid phone number.' };
+  }
+  if (subject.length < 3 || subject.length > 120) {
+    return { ok: false, error: 'Subject must be between 3 and 120 characters.' };
+  }
+  if (message.length < 10 || message.length > 2000) {
+    return { ok: false, error: 'Message must be between 10 and 2000 characters.' };
+  }
+  return { ok: true, value: { name, email, phone: phone || null, subject, message } };
+}
+
 function isRateLimited(ip) {
   const now = Date.now();
+  if (rateBuckets.size > 500) {
+    pruneRateBuckets(now);
+  }
   const entry = rateBuckets.get(ip);
   if (!entry || now > entry.resetAt) {
     rateBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
@@ -323,6 +446,457 @@ async function authorizeAdminRequest(req) {
     console.error('Auth verification error:', err.message);
     return { authorized: false, status: 502, error: 'Unable to verify credentials right now.' };
   }
+}
+
+async function dispatchBrevoEmail({ toEmail, toName, subject, heading, bodyLines, preheader, otpCode = '' }) {
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  const senderEmail = (process.env.BREVO_SENDER_EMAIL || '').trim();
+  const senderName = (process.env.BREVO_SENDER_NAME || 'Healthy Bites').trim();
+
+  if (!brevoKey || !senderEmail) {
+    console.warn('[BREVO] SKIPPED — BREVO_API_KEY or BREVO_SENDER_EMAIL not configured');
+    return { ok: false, status: 503, error: 'Brevo email service is not configured yet.' };
+  }
+
+  const htmlContent = renderEmailTemplate({ heading, preheader, bodyLines, otpCode });
+  const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': brevoKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: toEmail, name: toName || toEmail }],
+      subject,
+      htmlContent,
+    }),
+  });
+
+  if (!brevoRes.ok) {
+    const errText = await brevoRes.text().catch(() => '');
+    console.error(`[BREVO] SEND FAILED -> status=${brevoRes.status} to=${maskEmail(toEmail)} body=${errText.slice(0, 160)}`);
+    return { ok: false, status: 502, error: 'Could not send OTP email via Brevo right now.' };
+  }
+
+  const data = await brevoRes.json().catch(() => ({}));
+  console.log(`[BREVO] EMAIL SENT -> status=${brevoRes.status} messageId=${data.messageId || 'n/a'} to=${maskEmail(toEmail)}`);
+  return { ok: true, messageId: data.messageId || null };
+}
+
+function getSupabaseServerConfig() {
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  return { supabaseUrl, serviceRoleKey };
+}
+
+async function findAuthUserByEmail(email) {
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  if (!supabaseUrl || !serviceRoleKey) return null;
+  const headers = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` };
+  let page = 1;
+  while (page <= 10) {
+    const res = await fetch(`${supabaseUrl}/auth/v1/admin/users?page=${page}&per_page=100`, { headers });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const users = data?.users || [];
+    const found = users.find((u) => String(u.email || '').toLowerCase() === email);
+    if (found) return found;
+    if (users.length < 100) break;
+    page += 1;
+  }
+  return null;
+}
+
+async function dbGetOtpRecord(email) {
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  if (!supabaseUrl || !serviceRoleKey) return otpStore.get(email) || null;
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/email_otps?email=eq.${encodeURIComponent(email)}&limit=1`,
+      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+    );
+    if (!res.ok) return otpStore.get(email) || null;
+    const rows = await res.json();
+    const row = rows?.[0];
+    if (!row) return null;
+    return {
+      userId: row.user_id,
+      hash: row.otp_hash,
+      salt: row.salt,
+      attempts: Number(row.attempts || 0),
+      maxAttempts: Number(row.max_attempts || OTP_MAX_ATTEMPTS),
+      sentAt: new Date(row.sent_at).getTime(),
+      expiresAt: new Date(row.expires_at).getTime(),
+      reason: row.reason,
+      persisted: true,
+    };
+  } catch {
+    return otpStore.get(email) || null;
+  }
+}
+
+async function dbSaveOtpRecord(email, rec) {
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  otpStore.set(email, rec); // fast mirror
+  if (!supabaseUrl || !serviceRoleKey) return false;
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/email_otps?on_conflict=email`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates',
+      },
+      body: JSON.stringify({
+        email,
+        user_id: rec.userId,
+        otp_hash: rec.hash,
+        salt: rec.salt,
+        attempts: rec.attempts,
+        max_attempts: OTP_MAX_ATTEMPTS,
+        reason: rec.reason,
+        sent_at: new Date(rec.sentAt).toISOString(),
+        expires_at: new Date(rec.expiresAt).toISOString(),
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    if (res.ok) {
+      otpStore.delete(email); // persisted durably in PostgreSQL
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function dbUpdateOtpAttempts(email, attempts) {
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  const local = otpStore.get(email);
+  if (local) local.attempts = attempts;
+  if (!supabaseUrl || !serviceRoleKey) return;
+  try {
+    await fetch(`${supabaseUrl}/rest/v1/email_otps?email=eq.${encodeURIComponent(email)}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ attempts, updated_at: new Date().toISOString() }),
+    });
+  } catch {
+    // Non-fatal fallback to in-memory count
+  }
+}
+
+async function dbDeleteOtpRecord(email) {
+  otpStore.delete(email);
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  if (!supabaseUrl || !serviceRoleKey) return;
+  try {
+    await fetch(`${supabaseUrl}/rest/v1/email_otps?email=eq.${encodeURIComponent(email)}`, {
+      method: 'DELETE',
+      headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function issueAndSendOtp({ email, fullName, userId, reason = 'SIGNUP' }) {
+  const now = Date.now();
+  if (otpStore.size > 500) pruneOtpStore(now);
+
+  const existing = await dbGetOtpRecord(email);
+  if (existing && now - existing.sentAt < OTP_COOLDOWN_MS) {
+    const waitSeconds = Math.ceil((OTP_COOLDOWN_MS - (now - existing.sentAt)) / 1000);
+    return { ok: false, status: 429, error: `Please wait ${waitSeconds}s before requesting a new OTP.`, waitSeconds };
+  }
+
+  const code = generateSixDigitOtp();
+  const salt = crypto.randomBytes(16).toString('hex');
+  const firstName = String(fullName || '').trim().split(/\s+/)[0] || 'there';
+  const sendResult = await dispatchBrevoEmail({
+    toEmail: email,
+    toName: fullName || email,
+    subject: `${code} is your Healthy Bites verification code`,
+    preheader: `Use OTP ${code} to verify your Healthy Bites account.`,
+    heading: 'Verify your email',
+    otpCode: code,
+    bodyLines: [
+      `Hi ${firstName}, welcome to Healthy Bites!`,
+      'Enter this 6-digit code in the app to activate your account and unlock your 26-day subscription dashboard.',
+    ],
+  });
+
+  if (!sendResult.ok) return sendResult;
+
+  const savedInDb = await dbSaveOtpRecord(email, {
+    userId,
+    hash: hashOtp(code, salt),
+    salt,
+    attempts: 0,
+    sentAt: now,
+    expiresAt: now + OTP_TTL_MS,
+    reason,
+  });
+
+  console.log(`[OTP] ${reason} issued -> to=${maskEmail(email)} ttl=10m storage=${savedInDb ? 'postgres' : 'memory'}`);
+  return { ok: true, cooldownSeconds: 30, messageId: sendResult.messageId };
+}
+
+async function handleRegisterWithOtp(req, res, corsHeaders) {
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  if (!supabaseUrl || !serviceRoleKey) {
+    sendJson(res, 503, { error: 'Server auth is not configured yet.' }, corsHeaders);
+    return;
+  }
+
+  const body = await readJsonBody(req);
+  const fullName = String(body.fullName || '').trim();
+  const email = String(body.email || '').trim().toLowerCase();
+  const phone = String(body.phone || '').trim();
+  const password = String(body.password || '');
+  // Public signup is strictly 'customer' or pending 'rider' — NEVER 'admin'/'owner'.
+  const safeRole = body.signupRole === 'rider' ? 'rider' : 'customer';
+
+  if (fullName.length < 2 || fullName.length > 120) {
+    sendJson(res, 400, { error: 'Enter your full name.' }, corsHeaders);
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    sendJson(res, 400, { error: 'Enter a valid email address.' }, corsHeaders);
+    return;
+  }
+  if (!/^[+]?[0-9\s-]{10,15}$/.test(phone)) {
+    sendJson(res, 400, { error: 'Enter a valid 10–15 digit phone number.' }, corsHeaders);
+    return;
+  }
+  if (password.length < 8) {
+    sendJson(res, 400, { error: 'Password must be at least 8 characters.' }, corsHeaders);
+    return;
+  }
+
+  const headers = {
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+    'Content-Type': 'application/json',
+  };
+
+  let authUser = await findAuthUserByEmail(email);
+  if (authUser && authUser.email_confirmed_at) {
+    sendJson(res, 409, { error: 'An account with this email already exists. Please sign in.' }, corsHeaders);
+    return;
+  }
+
+  if (!authUser) {
+    // Create unconfirmed user via Admin API so Supabase sends NO duplicate link email.
+    const createRes = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        email,
+        password,
+        email_confirm: false,
+        user_metadata: {
+          full_name: fullName,
+          phone,
+          signup_role: safeRole,
+        },
+      }),
+    });
+    const created = await createRes.json().catch(() => ({}));
+    if (!createRes.ok || !created?.id) {
+      console.error(`[AUTH] Register failed -> status=${createRes.status} to=${maskEmail(email)}`);
+      sendJson(res, 400, { error: created?.msg || created?.message || 'Could not create account.' }, corsHeaders);
+      return;
+    }
+    authUser = created;
+    console.log(`[AUTH] User created (unverified, role=${safeRole}) -> ${maskEmail(email)}`);
+  } else {
+    // Unverified repeat signup: update password & metadata cleanly and re-issue OTP.
+    await fetch(`${supabaseUrl}/auth/v1/admin/users/${authUser.id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        password,
+        user_metadata: { full_name: fullName, phone, signup_role: safeRole },
+      }),
+    });
+    console.log(`[AUTH] Unverified user refreshed (role=${safeRole}) -> ${maskEmail(email)}`);
+  }
+
+  const otpResult = await issueAndSendOtp({
+    email,
+    fullName,
+    userId: authUser.id,
+    reason: 'SIGNUP_OTP',
+  });
+
+  if (!otpResult.ok) {
+    sendJson(res, otpResult.status || 502, { error: otpResult.error }, corsHeaders);
+    return;
+  }
+
+  sendJson(
+    res,
+    201,
+    {
+      ok: true,
+      email,
+      role: safeRole,
+      cooldownSeconds: otpResult.cooldownSeconds,
+    },
+    corsHeaders
+  );
+}
+
+async function handleSendOtp(req, res, corsHeaders) {
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  if (!supabaseUrl || !serviceRoleKey) {
+    sendJson(res, 503, { error: 'Server auth is not configured yet.' }, corsHeaders);
+    return;
+  }
+
+  const body = await readJsonBody(req);
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    sendJson(res, 400, { error: 'A valid email address is required.' }, corsHeaders);
+    return;
+  }
+
+  const authUser = await findAuthUserByEmail(email);
+  if (!authUser) {
+    sendJson(res, 404, { error: 'No pending account found for this email.' }, corsHeaders);
+    return;
+  }
+  if (authUser.email_confirmed_at) {
+    sendJson(res, 200, { ok: true, alreadyVerified: true }, corsHeaders);
+    return;
+  }
+
+  const otpResult = await issueAndSendOtp({
+    email,
+    fullName: authUser.user_metadata?.full_name || email.split('@')[0],
+    userId: authUser.id,
+    reason: 'RESEND_OTP',
+  });
+
+  if (!otpResult.ok) {
+    sendJson(res, otpResult.status || 502, { error: otpResult.error, waitSeconds: otpResult.waitSeconds }, corsHeaders);
+    return;
+  }
+
+  sendJson(res, 200, { ok: true, cooldownSeconds: otpResult.cooldownSeconds }, corsHeaders);
+}
+
+async function handleVerifyOtp(req, res, corsHeaders) {
+  const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig();
+  if (!supabaseUrl || !serviceRoleKey) {
+    sendJson(res, 503, { error: 'Server auth is not configured yet.' }, corsHeaders);
+    return;
+  }
+
+  const body = await readJsonBody(req);
+  const email = String(body.email || '').trim().toLowerCase();
+  const code = String(body.otp || '').replace(/\s+/g, '');
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[0-9]{6}$/.test(code)) {
+    sendJson(res, 400, { error: 'Enter the 6-digit OTP code sent to your email.' }, corsHeaders);
+    return;
+  }
+
+  const record = await dbGetOtpRecord(email);
+  if (!record) {
+    sendJson(res, 400, { error: 'No active OTP found. Click Resend OTP to get a new code.' }, corsHeaders);
+    return;
+  }
+
+  if (Date.now() > record.expiresAt) {
+    await dbDeleteOtpRecord(email);
+    console.warn(`[OTP] EXPIRED -> ${maskEmail(email)}`);
+    sendJson(res, 400, { error: 'This OTP expired. Click Resend OTP to get a fresh code.' }, corsHeaders);
+    return;
+  }
+
+  const maxAttempts = record.maxAttempts || OTP_MAX_ATTEMPTS;
+  if (record.attempts >= maxAttempts) {
+    await dbDeleteOtpRecord(email);
+    console.warn(`[OTP] MAX ATTEMPTS EXCEEDED -> ${maskEmail(email)}`);
+    sendJson(res, 429, { error: 'Too many wrong attempts. Click Resend OTP for a new code.' }, corsHeaders);
+    return;
+  }
+
+  const candidateHash = hashOtp(code, record.salt);
+  if (!timingSafeMatch(candidateHash, record.hash)) {
+    const nextAttempts = record.attempts + 1;
+    await dbUpdateOtpAttempts(email, nextAttempts);
+    const left = Math.max(0, maxAttempts - nextAttempts);
+    console.warn(`[OTP] INVALID attempt ${nextAttempts}/${maxAttempts} -> ${maskEmail(email)}`);
+    sendJson(res, 400, { error: `Incorrect OTP. ${left} attempt(s) left.` }, corsHeaders);
+    return;
+  }
+
+  // Mark email confirmed in Supabase Auth via Admin API
+  const confirmRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${record.userId}`, {
+    method: 'PUT',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email_confirm: true }),
+  });
+
+  if (!confirmRes.ok) {
+    console.error(`[OTP] Supabase confirm failed -> status=${confirmRes.status} for ${maskEmail(email)}`);
+    sendJson(res, 502, { error: 'OTP matched, but could not confirm your account. Try again.' }, corsHeaders);
+    return;
+  }
+
+  await dbDeleteOtpRecord(email);
+  console.log(`[OTP] VERIFIED & CONFIRMED -> ${maskEmail(email)}`);
+  sendJson(res, 200, { ok: true, verified: true, email }, corsHeaders);
+}
+
+async function handleSupportMessage(req, res, corsHeaders) {
+  const body = await readJsonBody(req);
+  const validation = validateSupportPayload(body);
+  if (!validation.ok) {
+    sendJson(res, 400, { error: validation.error }, corsHeaders);
+    return;
+  }
+
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!supabaseUrl || !serviceRoleKey) {
+    sendJson(res, 503, { error: 'Support backend is not configured yet.' }, corsHeaders);
+    return;
+  }
+
+  const dbRes = await fetch(`${supabaseUrl}/rest/v1/support_messages`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${serviceRoleKey}`,
+      apikey: serviceRoleKey,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+    },
+    body: JSON.stringify({ ...validation.value, status: 'OPEN' }),
+  });
+
+  if (!dbRes.ok) {
+    console.error('Support insert error status:', dbRes.status);
+    sendJson(res, 502, { error: 'Could not save support message right now.' }, corsHeaders);
+    return;
+  }
+
+  const rows = await dbRes.json();
+  sendJson(res, 201, { ok: true, id: rows?.[0]?.id || null }, corsHeaders);
 }
 
 async function handleSendEmail(req, res, corsHeaders) {
@@ -515,7 +1089,33 @@ export function createAppServer({ serveStatic = resolveServeStaticDefault() } = 
           .trim();
 
         if (isRateLimited(clientIp)) {
+          console.warn(`[API] RATE LIMITED -> ${method} ${urlPath} ip=${clientIp}`);
           sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }, corsHeaders);
+          return;
+        }
+
+        const startedAt = Date.now();
+        res.once('finish', () => {
+          console.log(`[API] ${method} ${urlPath} -> ${res.statusCode} (${Date.now() - startedAt}ms)`);
+        });
+
+        if (urlPath === '/api/auth/register-with-otp' && method === 'POST') {
+          await handleRegisterWithOtp(req, res, corsHeaders);
+          return;
+        }
+
+        if (urlPath === '/api/auth/send-otp' && method === 'POST') {
+          await handleSendOtp(req, res, corsHeaders);
+          return;
+        }
+
+        if (urlPath === '/api/auth/verify-otp' && method === 'POST') {
+          await handleVerifyOtp(req, res, corsHeaders);
+          return;
+        }
+
+        if (urlPath === '/api/support' && method === 'POST') {
+          await handleSupportMessage(req, res, corsHeaders);
           return;
         }
 

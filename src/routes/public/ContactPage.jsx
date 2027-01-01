@@ -9,10 +9,10 @@ import { PageMeta } from '@/components/ui/PageMeta';
 import { ConfigBanner } from '@/components/shared/ConfigBanner';
 import { useToast } from '@/components/shared/ToastProvider';
 import { usePublicBusinessSettings } from '@/hooks/useBusinessData';
-import { submitSupportMessage } from '@/services/settingsService';
+import { getApiUrl } from '@/services/apiService';
 import { contactSchema } from '@/utils/validation';
 import { AmbientAura } from '@/components/shared/MotionPrimitives';
-import { isSupabaseConfigured, toUserFriendlyError } from '@/lib/supabase';
+import { toUserFriendlyError } from '@/lib/supabase';
 
 export function ContactPage() {
   const { data: settings } = usePublicBusinessSettings();
@@ -30,15 +30,23 @@ export function ContactPage() {
   });
 
   const onSubmit = async (values) => {
-    if (!isSupabaseConfigured) {
-      toast.info(
-        'Backend not configured',
-        'Connect Supabase credentials in .env.local to save contact inquiries.'
-      );
-      return;
-    }
     try {
-      await submitSupportMessage(values);
+      const res = await fetch(getApiUrl('/api/support'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 503) {
+        toast.info(
+          'Support backend not configured',
+          'Connect Supabase server credentials to store contact inquiries.'
+        );
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(body?.error || 'Could not send message right now.');
+      }
       setSubmitted(true);
       reset();
       toast.success('Message received', 'Thank you for reaching out to Healthy Bites.');

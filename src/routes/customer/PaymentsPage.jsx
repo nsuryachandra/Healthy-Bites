@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { CreditCard, ExternalLink } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CreditCard, ExternalLink, Upload } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -9,7 +10,13 @@ import { PageMeta } from '@/components/ui/PageMeta';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/shared/ToastProvider';
 import { useAuth } from '@/features/auth/AuthContext';
-import { fetchMyPayments, getEvidenceSignedUrl } from '@/services/paymentsService';
+import {
+  attachPaymentEvidenceRetry,
+  fetchMyPayments,
+  getEvidenceSignedUrl,
+} from '@/services/paymentsService';
+import { validateEvidenceFile } from '@/utils/validation';
+import { toUserFriendlyError } from '@/lib/supabase';
 import { PAYMENT_STATUS_META } from '@/utils/constants';
 import { formatTimestamp } from '@/utils/dates';
 import { formatINR } from '@/utils/money';
@@ -17,11 +24,24 @@ import { formatINR } from '@/utils/money';
 export function PaymentsPage() {
   const { user } = useAuth();
   const toast = useToast();
+  const queryClient = useQueryClient();
+  const [uploadingFor, setUploadingFor] = useState(null);
 
   const { data: payments = [], isLoading } = useQuery({
     queryKey: ['my-payments', user?.id],
     queryFn: () => fetchMyPayments(user?.id),
     enabled: Boolean(user?.id),
+  });
+
+  const retryUploadMutation = useMutation({
+    mutationFn: ({ paymentRecordId, file }) =>
+      attachPaymentEvidenceRetry({ paymentRecordId, userId: user?.id, file }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['my-payments', user?.id] });
+      toast.success('Receipt attached', 'Your screenshot is now stored privately for owner review.');
+    },
+    onError: (err) => toast.error('Upload failed', toUserFriendlyError(err)),
+    onSettled: () => setUploadingFor(null),
   });
 
   const handleOpenEvidence = async (path) => {
@@ -31,6 +51,18 @@ export function PaymentsPage() {
     } catch {
       toast.error('Could not open receipt', 'Signed link generation failed.');
     }
+  };
+
+  const handleRetryFile = (paymentRecordId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const check = validateEvidenceFile(file);
+    if (!check.valid) {
+      toast.error('Invalid file', check.error);
+      return;
+    }
+    setUploadingFor(paymentRecordId);
+    retryUploadMutation.mutate({ paymentRecordId, file });
   };
 
   return (
@@ -92,7 +124,7 @@ export function PaymentsPage() {
                       </Button>
                     </Link>
                   )}
-                  {evidence && (
+                  {evidence ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -101,7 +133,19 @@ export function PaymentsPage() {
                       View uploaded receipt
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
-                  )}
+                  ) : ['SUBMITTED', 'UNDER_REVIEW'].includes(pay.status) ? (
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-strong bg-surface-tint px-4 py-1.5 text-xs font-semibold text-ink hover:border-brand">
+                      <Upload className="h-3.5 w-3.5 text-forest dark:text-accent" aria-hidden="true" />
+                      {uploadingFor === pay.id ? 'Uploading...' : 'Attach / retry receipt'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        className="sr-only"
+                        disabled={uploadingFor === pay.id}
+                        onChange={(e) => handleRetryFile(pay.id, e)}
+                      />
+                    </label>
+                  ) : null}
                 </div>
               </Card>
             );

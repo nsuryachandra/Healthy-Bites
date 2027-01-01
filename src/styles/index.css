@@ -134,7 +134,6 @@
     font-family: var(--font-sans);
     background-color: var(--bg);
     color: var(--ink);
-    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
 

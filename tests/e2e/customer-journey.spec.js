@@ -20,8 +20,8 @@ test.describe('Healthy Bites public website & navigation', () => {
     await expect(page.getByText('₹2,499')).toBeVisible();
     await expect(page.getByText('₹3,800')).toBeVisible();
 
-    await page.getByRole('link', { name: /view details/i }).first().click();
-    await expect(page.getByText(/complete 26-day plan price/i)).toBeVisible();
+    await page.getByRole('link', { name: /pick plan/i }).first().click();
+    await expect(page.getByText(/complete 26-day cycle/i)).toBeVisible();
   });
 
   test('redirects unauthenticated customer/admin portal routes to sign in', async ({ page }) => {

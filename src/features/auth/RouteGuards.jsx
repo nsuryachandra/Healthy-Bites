@@ -6,13 +6,18 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 
 export function RequireAuth({ children }) {
-  const { isAuthenticated, loading, isSuspended, signOut } = useAuth();
+  const { isAuthenticated, isAdmin, loading, isSuspended, signOut } = useAuth();
   const location = useLocation();
 
   if (loading) return <PageLoader label="Verifying your session..." />;
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  // Admins work strictly inside the Admin Control Centre, not the Customer Portal.
+  if (isAdmin) {
+    return <Navigate to="/admin" replace />;
   }
 
   if (isSuspended) {
@@ -83,6 +88,41 @@ export function RequireAdmin({ children }) {
           icon={ShieldAlert}
           title="Administrator access required"
           description="This area is restricted to authorized Healthy Bites owners and administrators. Your account does not hold an admin role."
+          action={
+            <Link to="/app">
+              <Button>Return to Customer Portal</Button>
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  return children;
+}
+
+/**
+ * UI route guard for rider portal screens.
+ * SECURITY NOTE: Real authorization is ALWAYS enforced by Supabase RLS and
+ * SECURITY DEFINER PostgreSQL RPC checks — never rely on this alone.
+ */
+export function RequireRider({ children }) {
+  const { isAuthenticated, isRider, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) return <PageLoader label="Checking rider permissions..." />;
+
+  if (!isAuthenticated) {
+    return <Navigate to="/rider/login" state={{ from: location.pathname }} replace />;
+  }
+
+  if (!isRider) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-20">
+        <EmptyState
+          icon={ShieldAlert}
+          title="Rider access required"
+          description="This portal is restricted to invited Healthy Bites riders and administrators."
           action={
             <Link to="/app">
               <Button>Return to Customer Portal</Button>

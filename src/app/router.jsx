@@ -4,8 +4,9 @@ import { useEffect } from 'react';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { CustomerLayout } from '@/components/layout/CustomerLayout';
 import { AdminLayout } from '@/components/layout/AdminLayout';
+import { RiderLayout } from '@/components/layout/RiderLayout';
 import { PageLoader } from '@/components/ui/Skeleton';
-import { RequireAdmin, RequireAuth, RequireVerifiedEmail } from '@/features/auth/RouteGuards';
+import { RequireAdmin, RequireAuth, RequireRider, RequireVerifiedEmail } from '@/features/auth/RouteGuards';
 import { initNativeApp } from '@/lib/native';
 
 // Route-level code splitting for fast mobile LCP
@@ -50,6 +51,9 @@ const ResetPasswordPage = lazy(() =>
 const WelcomeOnboardingPage = lazy(() =>
   import('@/routes/auth/AuthPages').then((m) => ({ default: m.WelcomeOnboardingPage }))
 );
+const AcceptInvitePage = lazy(() =>
+  import('@/routes/auth/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage }))
+);
 
 const CustomerHomePage = lazy(() =>
   import('@/routes/customer/CustomerHomePage').then((m) => ({ default: m.CustomerHomePage }))
@@ -78,6 +82,12 @@ const NotificationsPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('@/routes/customer/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
+const CartCheckoutPage = lazy(() =>
+  import('@/routes/customer/CartCheckoutPage').then((m) => ({ default: m.CartCheckoutPage }))
+);
+const DeliveryTrackingPage = lazy(() =>
+  import('@/routes/customer/DeliveryTrackingPage').then((m) => ({ default: m.DeliveryTrackingPage }))
+);
 
 const AdminOverviewPage = lazy(() =>
   import('@/routes/admin/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage }))
@@ -105,6 +115,28 @@ const AdminAuditLogsPage = lazy(() =>
 );
 const AdminSettingsPage = lazy(() =>
   import('@/routes/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage }))
+);
+const AdminZonesPage = lazy(() =>
+  import('@/routes/admin/AdminZonesPage').then((m) => ({ default: m.AdminZonesPage }))
+);
+const AdminRidersPage = lazy(() =>
+  import('@/routes/admin/AdminRidersPage').then((m) => ({ default: m.AdminRidersPage }))
+);
+const AdminLiveMapPage = lazy(() =>
+  import('@/routes/admin/AdminLiveMapPage').then((m) => ({ default: m.AdminLiveMapPage }))
+);
+
+const RiderDashboardPage = lazy(() =>
+  import('@/routes/rider/RiderPages').then((m) => ({ default: m.RiderDashboardPage }))
+);
+const RiderDeliveryDetailPage = lazy(() =>
+  import('@/routes/rider/RiderPages').then((m) => ({ default: m.RiderDeliveryDetailPage }))
+);
+const RiderHistoryPage = lazy(() =>
+  import('@/routes/rider/RiderPages').then((m) => ({ default: m.RiderHistoryPage }))
+);
+const RiderProfilePage = lazy(() =>
+  import('@/routes/rider/RiderPages').then((m) => ({ default: m.RiderProfilePage }))
 );
 
 function NativeBridge() {
@@ -163,7 +195,9 @@ export function AppRouter() {
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/admin/login" element={<LoginPage adminMode />} />
+          <Route path="/accept-invite" element={<AcceptInvitePage />} />
+          <Route path="/admin/login" element={<LoginPage adminMode initialRole="admin" />} />
+          <Route path="/rider/login" element={<LoginPage initialRole="rider" />} />
 
           {/* Customer portal */}
           <Route
@@ -193,7 +227,9 @@ export function AppRouter() {
               }
             />
             <Route path="calendar" element={<CalendarPage />} />
+            <Route path="cart" element={<CartCheckoutPage />} />
             <Route path="deliveries" element={<DeliveriesPage />} />
+            <Route path="deliveries/:id/track" element={<DeliveryTrackingPage />} />
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="profile" element={<ProfilePage />} />
@@ -216,7 +252,25 @@ export function AppRouter() {
             <Route path="products" element={<AdminProductsPage />} />
             <Route path="notifications" element={<AdminNotificationsPage />} />
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+            <Route path="zones" element={<AdminZonesPage />} />
+            <Route path="riders" element={<AdminRidersPage />} />
+            <Route path="live-map" element={<AdminLiveMapPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
+          </Route>
+
+          {/* Rider portal (isolated from Admin) */}
+          <Route
+            path="/rider"
+            element={
+              <RequireRider>
+                <RiderLayout />
+              </RequireRider>
+            }
+          >
+            <Route index element={<RiderDashboardPage />} />
+            <Route path="deliveries/:id" element={<RiderDeliveryDetailPage />} />
+            <Route path="history" element={<RiderHistoryPage />} />
+            <Route path="profile" element={<RiderProfilePage />} />
           </Route>
         </Routes>
       </Suspense>

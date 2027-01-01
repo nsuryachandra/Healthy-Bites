@@ -23,13 +23,16 @@ export async function updateProfile(userId, { fullName, phone }) {
   return data;
 }
 
-export async function fetchUserRoles(userId) {
+export async function fetchUserRoles(userId, { throwOnError = false } = {}) {
   if (!isSupabaseConfigured || !supabase || !userId) return [];
   const { data, error } = await supabase
     .from('user_roles')
     .select('role')
     .eq('user_id', userId);
-  if (error) return [];
+  if (error) {
+    if (throwOnError) throw error;
+    return [];
+  }
   return (data || []).map((r) => r.role);
 }
 
@@ -60,6 +63,12 @@ export async function saveAddress(userId, address, addressId = null) {
     state: address.state.trim(),
     postal_code: address.postalCode.trim(),
     is_default: Boolean(address.isDefault),
+    latitude: address.latitude != null && address.latitude !== '' ? Number(address.latitude) : null,
+    longitude: address.longitude != null && address.longitude !== '' ? Number(address.longitude) : null,
+    location_source: address.locationSource || (address.latitude != null ? 'MAP_PIN' : 'MANUAL'),
+    zone_id: address.zoneId || null,
+    is_serviceable:
+      typeof address.isServiceable === 'boolean' ? address.isServiceable : null,
   };
 
   if (payload.is_default) {

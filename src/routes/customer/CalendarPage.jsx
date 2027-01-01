@@ -41,7 +41,10 @@ export function CalendarPage() {
     enabled: Boolean(user?.id),
   });
 
-  const activeSub = subscriptions.find((s) => s.status === 'ACTIVE');
+  const activeSubs = useMemo(
+    () => subscriptions.filter((s) => s.status === 'ACTIVE' && s.start_date && s.end_date),
+    [subscriptions]
+  );
 
   const deliveriesByDate = useMemo(() => {
     const map = new Map();
@@ -62,10 +65,8 @@ export function CalendarPage() {
   const selectedDeliveries = deliveriesByDate.get(selectedDate) || [];
   const todayStr = getTodayInTimezone();
 
-  const isInActivePeriod = (dateStr) => {
-    if (!activeSub?.start_date || !activeSub?.end_date) return false;
-    return dateStr >= activeSub.start_date && dateStr <= activeSub.end_date;
-  };
+  const isInActivePeriod = (dateStr) =>
+    activeSubs.some((s) => dateStr >= s.start_date && dateStr <= s.end_date);
 
   return (
     <div className="space-y-6">
@@ -161,7 +162,10 @@ export function CalendarPage() {
                           className={cn(
                             'h-2 w-2 rounded-full',
                             del.status === 'COMPLETED' && 'bg-forest dark:bg-accent',
+                            del.status === 'DELIVERED' && 'bg-forest dark:bg-accent',
                             del.status === 'SCHEDULED' && 'bg-[#2C728A] dark:bg-[#7CC8E0]',
+                            ['PREPARING', 'READY_FOR_PICKUP', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP'].includes(del.status) && 'bg-[#00A859]',
+                            del.status === 'OUT_FOR_DELIVERY' && 'bg-[#FF551A]',
                             del.status === 'PENDING' && 'bg-[#B87A14] dark:bg-[#F3B99D]',
                             del.status === 'RESCHEDULED' && 'bg-peach',
                             del.status === 'FAILED' && 'bg-[#A13327]'

@@ -172,6 +172,27 @@ export async function fetchSupportMessages() {
   return data || [];
 }
 
+export async function resolveSupportMessage(messageId, status = 'RESOLVED') {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('support_messages')
+    .update({ status })
+    .eq('id', messageId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function regenerateSubscriptionDeliveries(subscriptionId) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('regenerate_subscription_deliveries', {
+    p_subscription_id: subscriptionId,
+  });
+  if (error) throw error;
+  return data;
+}
+
 /**
  * Exports permitted records to CSV safely (neutralizing spreadsheet formula injection).
  */

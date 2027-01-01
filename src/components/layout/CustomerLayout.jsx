@@ -2,11 +2,14 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Bell,
   CalendarDays,
+  ChevronDown,
   CreditCard,
   Home,
   LogOut,
+  MapPin,
   Package,
   ShieldCheck,
+  ShoppingBag,
   Truck,
   User,
 } from 'lucide-react';
@@ -14,12 +17,16 @@ import { useQuery } from '@tanstack/react-query';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { ConfigBanner } from '@/components/shared/ConfigBanner';
+import { MobileBottomDock } from '@/components/layout/MobileBottomDock';
 import { useAuth } from '@/features/auth/AuthContext';
+import { useCart } from '@/features/cart/CartContext';
 import { fetchMyNotifications } from '@/services/notificationsService';
+import { fetchMyAddresses } from '@/services/profileService';
 import { cn } from '@/lib/cn';
 
 const NAV_ITEMS = [
   { to: '/app', label: 'Home', icon: Home, end: true },
+  { to: '/app/cart', label: 'Cart', icon: ShoppingBag },
   { to: '/app/subscriptions', label: 'Subscriptions', icon: Package },
   { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/app/deliveries', label: 'Deliveries', icon: Truck },
@@ -28,16 +35,9 @@ const NAV_ITEMS = [
   { to: '/app/profile', label: 'Profile', icon: User },
 ];
 
-const MOBILE_TABS = [
-  { to: '/app', label: 'Home', icon: Home, end: true },
-  { to: '/app/subscriptions', label: 'Plans', icon: Package },
-  { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/app/notifications', label: 'Alerts', icon: Bell },
-  { to: '/app/profile', label: 'Profile', icon: User },
-];
-
 export function CustomerLayout() {
   const { user, profile, isAdmin, signOut } = useAuth();
+  const { count: cartCount } = useCart();
   const navigate = useNavigate();
 
   const { data: notifications = [] } = useQuery({
@@ -45,7 +45,13 @@ export function CustomerLayout() {
     queryFn: () => fetchMyNotifications(user?.id),
     enabled: Boolean(user?.id),
   });
+  const { data: addresses = [] } = useQuery({
+    queryKey: ['my-addresses', user?.id],
+    queryFn: () => fetchMyAddresses(user?.id),
+    enabled: Boolean(user?.id),
+  });
   const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const defaultAddr = addresses.find((a) => a.is_default) || addresses[0] || null;
 
   const handleSignOut = async () => {
     await signOut();
@@ -86,6 +92,11 @@ export function CustomerLayout() {
                   {unreadCount}
                 </span>
               )}
+              {label === 'Cart' && cartCount > 0 && (
+                <span className="rounded-full bg-[#FF551A] px-2 py-0.5 text-[11px] font-bold text-white">
+                  {cartCount}
+                </span>
+              )}
             </NavLink>
           ))}
 
@@ -122,12 +133,24 @@ export function CustomerLayout() {
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between border-b border-border bg-bg/90 px-4 backdrop-blur-md sm:px-6 lg:px-8 hb-safe-top">
-          <div className="flex items-center gap-3 lg:hidden">
-            <Link to="/">
-              <BrandLogo markClassName="h-8 w-8" />
-            </Link>
-          </div>
+        <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between gap-3 border-b border-border bg-bg/92 px-4 backdrop-blur-md sm:px-6 lg:px-8 hb-safe-top">
+          {/* Mobile native top-left Location selector */}
+          <Link to="/app/profile" className="flex min-w-0 items-center gap-2.5 lg:hidden">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFF1EE] text-[#FF551A]">
+              <MapPin className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 leading-tight">
+              <span className="flex items-center gap-0.5 font-display text-sm font-extrabold text-ink">
+                <span className="truncate">{defaultAddr?.label || 'Set location'}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+              </span>
+              <span className="block truncate text-[11px] font-medium text-ink-muted">
+                {defaultAddr?.city
+                  ? `${defaultAddr.city}${defaultAddr.postal_code ? ` · ${defaultAddr.postal_code}` : ''}`
+                  : 'Add delivery address'}
+              </span>
+            </span>
+          </Link>
           <div className="hidden lg:block">
             <Link
               to="/plans"
@@ -137,6 +160,18 @@ export function CustomerLayout() {
             </Link>
           </div>
           <div className="flex items-center gap-2.5">
+            <Link
+              to="/app/cart"
+              aria-label={`Subscription cart (${cartCount} items)`}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-ink hover:bg-surface-tint"
+            >
+              <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
+              {cartCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF551A] px-1 text-[10px] font-bold text-white">
+                  {cartCount > 9 ? '9+' : cartCount}
+                </span>
+              )}
+            </Link>
             <Link
               to="/app/notifications"
               aria-label={`Notifications (${unreadCount} unread)`}
@@ -153,39 +188,14 @@ export function CustomerLayout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:pb-10">
           <ConfigBanner className="mb-6" compact />
           <Outlet />
         </main>
       </div>
 
-      {/* Mobile bottom navigation */}
-      <nav
-        aria-label="Customer mobile navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 border-t border-border bg-surface/95 backdrop-blur-md lg:hidden hb-safe-bottom"
-      >
-        <div className="grid grid-cols-5">
-          {MOBILE_TABS.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                cn(
-                  'relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors',
-                  isActive ? 'text-forest dark:text-accent font-semibold' : 'text-ink-muted'
-                )
-              }
-            >
-              <Icon className="h-5 w-5" aria-hidden="true" />
-              <span>{label}</span>
-              {label === 'Alerts' && unreadCount > 0 && (
-                <span className="absolute top-1.5 right-[22%] h-2 w-2 rounded-full bg-peach" />
-              )}
-            </NavLink>
-          ))}
-        </div>
-      </nav>
+      {/* Single Unified Mobile Emerald Dock */}
+      <MobileBottomDock breakpointClass="lg:hidden" />
     </div>
   );
 }

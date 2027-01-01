@@ -137,6 +137,14 @@ export const ALLOWED_SUBSCRIPTION_TRANSITIONS = {
 
 export const DELIVERY_STATUS = {
   SCHEDULED: 'SCHEDULED',
+  PREPARING: 'PREPARING',
+  READY_FOR_PICKUP: 'READY_FOR_PICKUP',
+  AVAILABLE_FOR_ASSIGNMENT: 'AVAILABLE_FOR_ASSIGNMENT',
+  ASSIGNED: 'ASSIGNED',
+  ACCEPTED: 'ACCEPTED',
+  PICKED_UP: 'PICKED_UP',
+  OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+  DELIVERED: 'DELIVERED',
   PENDING: 'PENDING',
   COMPLETED: 'COMPLETED',
   FAILED: 'FAILED',
@@ -146,6 +154,14 @@ export const DELIVERY_STATUS = {
 
 export const DELIVERY_STATUS_META = {
   SCHEDULED: { label: 'Scheduled', tone: 'info', icon: 'CalendarCheck' },
+  PREPARING: { label: 'Preparing', tone: 'info', icon: 'Clock' },
+  READY_FOR_PICKUP: { label: 'Ready for pickup', tone: 'warning', icon: 'Clock' },
+  AVAILABLE_FOR_ASSIGNMENT: { label: 'Needs rider', tone: 'warning', icon: 'AlertTriangle' },
+  ASSIGNED: { label: 'Rider assigned', tone: 'info', icon: 'CalendarCheck' },
+  ACCEPTED: { label: 'Rider accepted', tone: 'info', icon: 'CheckCircle2' },
+  PICKED_UP: { label: 'Picked up', tone: 'info', icon: 'CheckCircle2' },
+  OUT_FOR_DELIVERY: { label: 'Out for delivery', tone: 'warning', icon: 'CalendarClock' },
+  DELIVERED: { label: 'Delivered', tone: 'success', icon: 'CheckCircle2' },
   PENDING: { label: 'Pending', tone: 'warning', icon: 'Clock' },
   COMPLETED: { label: 'Delivered', tone: 'success', icon: 'CheckCircle2' },
   FAILED: { label: 'Missed / Failed', tone: 'danger', icon: 'AlertTriangle' },
@@ -153,8 +169,15 @@ export const DELIVERY_STATUS_META = {
   CANCELLED: { label: 'Cancelled', tone: 'neutral', icon: 'Ban' },
 };
 
+export const DELIVERY_WINDOWS = [
+  { value: 'MORNING', label: 'Morning', hint: 'Configurable in Business Settings' },
+  { value: 'AFTERNOON', label: 'Afternoon', hint: 'Configurable in Business Settings' },
+  { value: 'EVENING', label: 'Evening', hint: 'Configurable in Business Settings' },
+];
+
 export const ROLES = {
   CUSTOMER: 'customer',
+  RIDER: 'rider',
   ADMIN: 'admin',
   OWNER: 'owner',
 };

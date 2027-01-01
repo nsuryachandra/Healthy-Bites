@@ -18,8 +18,16 @@ export function isOwnerRole(role) {
   return role === ROLES.OWNER;
 }
 
+export function isRiderRole(role) {
+  return role === ROLES.RIDER;
+}
+
 export function canAccessAdmin(roles = []) {
   return roles.some((r) => isAdminRole(r));
+}
+
+export function canAccessRider(roles = []) {
+  return roles.some((r) => isRiderRole(r) || isAdminRole(r));
 }
 
 export function canModifySensitiveSettings(roles = []) {

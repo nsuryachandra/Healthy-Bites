@@ -1,15 +1,20 @@
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, Info } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, CheckCircle2, Info, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { PageLoader } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ProductArtwork } from '@/components/shared/ProductArtwork';
+import { useToast } from '@/components/shared/ToastProvider';
+import { useCart } from '@/features/cart/CartContext';
 import { useProductBySlug, usePublicBusinessSettings } from '@/hooks/useBusinessData';
 import { formatINR } from '@/utils/money';
 
 export function ProductDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { addItem } = useCart();
   const { data: product, isLoading } = useProductBySlug(slug);
   const { data: settings } = usePublicBusinessSettings();
 
@@ -116,13 +121,28 @@ export function ProductDetailPage() {
             </div>
           )}
 
-          <div className="space-y-4 pt-2">
-            <Link to={`/app/checkout/${product.slug}`} className="block">
-              <Button size="lg" className="w-full">
-                Subscribe to {product.name}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          <div className="space-y-3 pt-2">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Link to={`/app/checkout/${product.slug}`} className="block">
+                <Button size="lg" className="w-full">
+                  Subscribe now
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Link>
+              <Button
+                size="lg"
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  addItem(product);
+                  toast.success('Added to 26-day cart', 'Combine multiple plans in one checkout.');
+                  navigate('/app/cart');
+                }}
+              >
+                <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                Add to cart
               </Button>
-            </Link>
+            </div>
             <ul className="grid gap-2 text-xs text-ink-secondary sm:grid-cols-2">
               {[
                 'Verified email required',

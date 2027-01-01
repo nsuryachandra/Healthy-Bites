@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Plus, ShoppingBag } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
+import { ProductArtwork } from '@/components/shared/ProductArtwork';
+import { useToast } from '@/components/shared/ToastProvider';
+import { useCart } from '@/features/cart/CartContext';
 import { usePublicProducts } from '@/hooks/useBusinessData';
 import { formatINR } from '@/utils/money';
 import { cn } from '@/lib/cn';
@@ -30,11 +33,28 @@ const PLAN_META = {
 export function HomePage() {
   const prefersReduced = useReducedMotion();
   const { data: products = [] } = usePublicProducts();
+  const { addItem, items: cartItems, count: cartCount, totalPaise: cartTotal } = useCart();
+  const toast = useToast();
   const [fruitSize, setFruitSize] = useState('medium');
+  const [activeCategory, setActiveCategory] = useState('All');
 
   const mediumFruit = products.find((p) => p.slug === 'medium-fruit-box');
   const largeFruit = products.find((p) => p.slug === 'large-fruit-box');
+  const chickenPlan = products.find((p) => p.slug === 'chicken-bowl');
+  const juicePlan = products.find((p) => p.slug === 'fresh-juice');
   const selectedFruit = fruitSize === 'large' ? largeFruit : mediumFruit;
+
+  const categories = ['All', ...new Set(products.map((p) => p.category).filter(Boolean))];
+  const exploredProducts =
+    activeCategory === 'All'
+      ? products
+      : products.filter((p) => p.category === activeCategory);
+
+  const handleQuickAdd = (plan) => {
+    if (!plan) return;
+    addItem(plan);
+    toast.success('Added to your box', `${plan.name} added to your 26-day subscription cart.`);
+  };
 
   const tickerText = [...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS];
 
@@ -105,8 +125,8 @@ export function HomePage() {
             </motion.div>
           </div>
 
-          {/* DESKTOP — 3-Card Puffy White Clay Bezel Food Collage */}
-          <div className="mx-auto hidden w-full max-w-[1220px] md:grid md:grid-cols-12 md:items-center md:gap-5 lg:gap-7">
+          {/* DESKTOP (>= 1024px) — 3-Card Puffy White Clay Bezel Food Collage */}
+          <div className="mx-auto hidden w-full max-w-[1220px] px-2 lg:grid lg:grid-cols-12 lg:items-center lg:gap-7">
             {/* Left Card: Orchard Fruit Box (-2.5deg resting, clay bezel) */}
             <motion.div
               initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 30, y: 18, rotate: 0 }}
@@ -212,8 +232,8 @@ export function HomePage() {
             </motion.div>
           </div>
 
-          {/* MOBILE — Creative 2-Column Clay Bento Collage (All 3 Cards Visible, Zero Horizontal Scroll) */}
-          <div className="grid w-full grid-cols-2 gap-4 gap-y-6 md:hidden">
+          {/* MOBILE & TABLET (< 1024px) — Clean 2-Column Clay Bento Collage (Zero Slicing) */}
+          <div className="mx-auto grid w-full max-w-2xl grid-cols-2 gap-4 gap-y-6 lg:hidden">
             {/* Hero Chicken Bowl — Full Width Top */}
             <Link
               to="/plans/chicken-bowl"
@@ -370,13 +390,15 @@ export function HomePage() {
                   <p className="text-[11px] font-semibold text-white/65">26-day plan</p>
                   <p className="font-display text-2xl font-extrabold tabular-nums">₹3,800</p>
                 </div>
-                <Link
-                  to="/app/checkout/chicken-bowl"
-                  aria-label="Add Chicken Bowl plan"
-                  className="clay-btn-primary inline-flex h-11 w-11 items-center justify-center"
+                <button
+                  type="button"
+                  onClick={() => handleQuickAdd(chickenPlan)}
+                  aria-label="Add Chicken Bowl to box"
+                  className="clay-btn-primary inline-flex h-11 cursor-pointer items-center gap-1.5 px-4 font-display text-xs"
                 >
-                  <Plus className="h-5 w-5 stroke-[2.75]" aria-hidden="true" />
-                </Link>
+                  <Plus className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
+                  <span>Add to Box</span>
+                </button>
               </div>
             </div>
           </motion.article>
@@ -420,13 +442,15 @@ export function HomePage() {
                     ₹1,999
                   </p>
                 </div>
-                <Link
-                  to="/app/checkout/fresh-juice"
-                  aria-label="Add Fresh Juice plan"
-                  className="clay-sticker inline-flex h-10 w-10 items-center justify-center bg-[#00A859] text-white transition-transform hover:scale-105 active:scale-95"
+                <button
+                  type="button"
+                  onClick={() => handleQuickAdd(juicePlan)}
+                  aria-label="Add Fresh Juice to box"
+                  className="clay-sticker inline-flex h-10 cursor-pointer items-center gap-1 bg-[#00A859] px-3.5 font-display text-xs font-bold text-white transition-transform hover:scale-105 active:scale-95"
                 >
                   <Plus className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
-                </Link>
+                  <span>Add</span>
+                </button>
               </div>
             </div>
           </motion.article>
@@ -497,13 +521,15 @@ export function HomePage() {
                     )}
                   </p>
                 </div>
-                <Link
-                  to={`/app/checkout/${fruitSize === 'large' ? 'large-fruit-box' : 'medium-fruit-box'}`}
-                  aria-label="Add Fruit Box plan"
-                  className="clay-sticker inline-flex h-10 w-10 items-center justify-center bg-[#FF4066] text-white transition-transform hover:scale-105 active:scale-95"
+                <button
+                  type="button"
+                  onClick={() => handleQuickAdd(selectedFruit)}
+                  aria-label="Add Fruit Box to box"
+                  className="clay-sticker inline-flex h-10 cursor-pointer items-center gap-1 bg-[#FF4066] px-3.5 font-display text-xs font-bold text-white transition-transform hover:scale-105 active:scale-95"
                 >
                   <Plus className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
-                </Link>
+                  <span>Add</span>
+                </button>
               </div>
             </div>
           </motion.article>
@@ -511,98 +537,247 @@ export function HomePage() {
       </section>
 
       {/* ============================================================
-          SECTION 3 — "26-Day Subscription Plans" (Clay Card Strip)
+          SECTION 3 — Interactive Product Explorer (Filter + Mix & Match)
           ============================================================ */}
       <section id="plans-board" className="mx-auto max-w-[1260px] px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <span className="clay-sticker inline-block bg-[#FFC700] px-3.5 py-1 font-display text-[11px] font-bold tracking-[0.1em] text-[#062C1E] uppercase">
-              INR Pricing
+              Explore Plans
             </span>
             <h2
               className="mt-3 font-display font-extrabold tracking-[-0.04em] text-[#062C1E] dark:text-white"
               style={{ fontSize: 'clamp(2.1rem, 4.4vw, 3.25rem)', lineHeight: 0.98 }}
             >
-              26-Day Subscription{' '}
-              <span className="hb-italic-accent font-normal text-[#00A859]">Plans.</span>
+              Mix &amp; Match{' '}
+              <span className="hb-italic-accent font-normal text-[#00A859]">26-Day Plans.</span>
             </h2>
           </div>
-          <p className="max-w-xs text-xs leading-relaxed text-[#3F5C50] dark:text-[#bdd8c9]">
-            Every listed price covers the complete 26-day plan and locks in at checkout.
-          </p>
+
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter menu categories">
+            {categories.map((cat) => {
+              const active = activeCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveCategory(cat)}
+                  className={cn(
+                    'cursor-pointer px-4 py-2 font-display text-xs font-bold transition-all',
+                    active ? 'clay-btn-primary' : 'clay-btn-secondary'
+                  )}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {products.map((plan) => {
+          {exploredProducts.map((plan) => {
             const isFeatured = plan.slug === 'chicken-bowl';
             const meta = PLAN_META[plan.slug] || {
               label: plan.category,
               pillClass: 'bg-[#00A859] text-white',
             };
             const perDay = Math.round(plan.price_paise / 100 / (plan.service_period_days || 26));
+            const inCart = cartItems.some((item) => item.slug === plan.slug);
 
             return (
               <article
                 key={plan.id}
                 className={cn(
-                  'flex flex-col justify-between p-6 transition-transform duration-300 hover:-translate-y-1.5',
+                  'group flex flex-col overflow-hidden transition-transform duration-300 hover:-translate-y-1.5',
                   isFeatured ? 'clay-card-dark' : 'clay-card'
                 )}
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={cn(
-                        'clay-sticker px-2.5 py-1 font-display text-[10.5px] font-bold',
-                        meta.pillClass
-                      )}
-                    >
-                      {meta.label}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-xs font-semibold tabular-nums',
-                        isFeatured ? 'text-white/70' : 'text-[#3F5C50] dark:text-[#bdd8c9]'
-                      )}
-                    >
-                      {plan.quantity_label}
-                    </span>
-                  </div>
-
-                  <h3 className="mt-4 font-display text-xl font-extrabold tracking-[-0.025em]">
-                    {plan.name}
-                  </h3>
-
-                  <div className="mt-5 flex flex-wrap items-baseline gap-2">
-                    <span className="font-display text-3xl font-extrabold tracking-[-0.03em] tabular-nums">
-                      {formatINR(plan.price_paise)}
-                    </span>
-                    <span
-                      className={cn(
-                        'clay-sticker px-2.5 py-0.5 font-display text-[11px] font-bold tabular-nums',
-                        isFeatured
-                          ? 'bg-white/14 text-[#FFC700]'
-                          : 'bg-[#E6F4EC] text-[#062C1E] dark:bg-[#103828] dark:text-[#79f2b6]'
-                      )}
-                    >
-                      ~₹{perDay}/day
-                    </span>
-                  </div>
+                <div className="p-2.5 pb-0">
+                  <Link
+                    to={`/plans/${plan.slug}`}
+                    className="block aspect-[4/3] overflow-hidden rounded-[20px] bg-[#EFF7F2]"
+                  >
+                    <ProductArtwork
+                      imageUrl={plan.image_url}
+                      imageKey={plan.image_key}
+                      alt={plan.name}
+                      className="transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
+                    />
+                  </Link>
                 </div>
 
-                <Link
-                  to={`/plans/${plan.slug}`}
-                  className={cn(
-                    'mt-7 inline-flex h-11 w-full items-center justify-center gap-1.5 font-display text-xs',
-                    isFeatured ? 'clay-btn-primary' : 'clay-btn-secondary'
-                  )}
-                >
-                  <span>Select Plan</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                <div className="flex flex-1 flex-col justify-between p-5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          'clay-sticker px-2.5 py-0.5 font-display text-[10px] font-bold',
+                          meta.pillClass
+                        )}
+                      >
+                        {meta.label}
+                      </span>
+                      <span
+                        className={cn(
+                          'text-xs font-semibold tabular-nums',
+                          isFeatured ? 'text-white/70' : 'text-[#3F5C50] dark:text-[#bdd8c9]'
+                        )}
+                      >
+                        {plan.quantity_label}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-3 font-display text-lg font-extrabold tracking-[-0.025em]">
+                      <Link to={`/plans/${plan.slug}`} className="hover:opacity-80 transition-opacity">
+                        {plan.name}
+                      </Link>
+                    </h3>
+                    <p
+                      className={cn(
+                        'mt-1 line-clamp-2 text-xs leading-relaxed',
+                        isFeatured ? 'text-white/75' : 'text-[#3F5C50] dark:text-[#bdd8c9]'
+                      )}
+                    >
+                      {plan.short_description}
+                    </p>
+
+                    <div className="mt-4 flex flex-wrap items-baseline gap-2">
+                      <span className="font-display text-2xl font-extrabold tracking-[-0.03em] tabular-nums">
+                        {formatINR(plan.price_paise)}
+                      </span>
+                      <span
+                        className={cn(
+                          'clay-sticker px-2 py-0.5 font-display text-[10.5px] font-bold tabular-nums',
+                          isFeatured
+                            ? 'bg-white/14 text-[#FFC700]'
+                            : 'bg-[#E6F4EC] text-[#062C1E] dark:bg-[#103828] dark:text-[#79f2b6]'
+                        )}
+                      >
+                        ~₹{perDay}/day
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleQuickAdd(plan)}
+                      className={cn(
+                        'inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 font-display text-xs',
+                        isFeatured || inCart ? 'clay-btn-primary' : 'clay-btn-secondary'
+                      )}
+                    >
+                      {inCart ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Add Another</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Add to Box</span>
+                        </>
+                      )}
+                    </button>
+                    <Link
+                      to={`/plans/${plan.slug}`}
+                      aria-label={`Explore ${plan.name}`}
+                      className={cn(
+                        'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform hover:-translate-y-0.5',
+                        isFeatured
+                          ? 'bg-white/14 text-white hover:bg-white/24'
+                          : 'clay-btn-secondary'
+                      )}
+                    >
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
               </article>
             );
           })}
+        </div>
+
+        {/* Live Box Summary Bar (appears when items are added) */}
+        {cartCount > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="clay-card-dark mt-7 flex flex-wrap items-center justify-between gap-4 p-5"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FF551A] text-white">
+                <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="font-display text-sm font-extrabold">
+                  {cartCount} plan{cartCount > 1 ? 's' : ''} in your 26-day box
+                </p>
+                <p className="text-xs text-white/75 tabular-nums">
+                  Combined total: {formatINR(cartTotal)} · Each plan keeps its own schedule
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/app/cart"
+              className="clay-btn-primary inline-flex h-11 items-center gap-2 px-6 font-display text-xs"
+            >
+              <span>Review My Box</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </motion.div>
+        )}
+
+        {/* Section 4 — Visual 3-Step Flow */}
+        <div className="mt-16">
+          <div className="text-center">
+            <span className="clay-sticker inline-block bg-[#E6F4EC] px-3.5 py-1 font-display text-[11px] font-bold tracking-[0.1em] text-[#00A859] uppercase dark:bg-[#103828] dark:text-[#79f2b6]">
+              How It Rolls
+            </span>
+            <h2
+              className="mt-3 font-display font-extrabold tracking-[-0.04em] text-[#062C1E] dark:text-white"
+              style={{ fontSize: 'clamp(1.9rem, 3.8vw, 2.75rem)', lineHeight: 1 }}
+            >
+              Three simple steps.
+            </h2>
+          </div>
+
+          <div className="mt-8 grid gap-5 md:grid-cols-3">
+            {[
+              {
+                step: '01',
+                title: 'Pick your 26-day mix',
+                copy: 'Choose a single plan or combine Chicken Bowls, Fresh Juices, and Fruit Boxes in one checkout.',
+                pill: 'bg-[#FF551A] text-white',
+              },
+              {
+                step: '02',
+                title: 'Verify address & pay once',
+                copy: 'Drop a delivery pin, confirm your zone is serviceable, and submit your UPI reference for owner review.',
+                pill: 'bg-[#00A859] text-white',
+              },
+              {
+                step: '03',
+                title: 'Track & receive with OTP',
+                copy: 'Follow your active calendar, watch live rider updates when out for delivery, and confirm handover via OTP.',
+                pill: 'bg-[#FFC700] text-[#062C1E]',
+              },
+            ].map((item) => (
+              <div key={item.step} className="clay-card p-6">
+                <span className={cn('clay-sticker inline-flex px-3 py-1 font-display text-xs font-extrabold tabular-nums', item.pill)}>
+                  {item.step}
+                </span>
+                <h3 className="mt-4 font-display text-xl font-extrabold tracking-[-0.025em] text-[#062C1E] dark:text-white">
+                  {item.title}
+                </h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#3F5C50] dark:text-[#bdd8c9]">
+                  {item.copy}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* Puffy Mango Closing Banner */}

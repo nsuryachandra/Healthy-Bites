@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ProductArtwork } from '@/components/shared/ProductArtwork';
+import { useToast } from '@/components/shared/ToastProvider';
+import { useCart } from '@/features/cart/CartContext';
 import { usePublicProducts } from '@/hooks/useBusinessData';
 import { formatINR } from '@/utils/money';
 import { cn } from '@/lib/cn';
@@ -64,7 +66,14 @@ const DEFAULT_THEME = CARD_THEMES['medium-fruit-box'];
 export function PlansPage() {
   const prefersReduced = useReducedMotion();
   const { data: products = [], isLoading, error } = usePublicProducts();
+  const { addItem, count: cartCount } = useCart();
+  const toast = useToast();
   const [selectedCategory, setSelectedCategory] = useState('All');
+
+  const handleAddToCart = (plan) => {
+    addItem(plan);
+    toast.success('Added to 26-day cart', `${plan.name} added. Combine multiple plans at checkout.`);
+  };
 
   const categories = ['All', ...new Set(products.map((p) => p.category).filter(Boolean))];
   const filtered =
@@ -93,7 +102,7 @@ export function PlansPage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter menu">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter menu">
           {categories.map((cat) => {
             const active = selectedCategory === cat;
             return (
@@ -110,6 +119,15 @@ export function PlansPage() {
               </button>
             );
           })}
+          {cartCount > 0 && (
+            <Link
+              to="/app/cart"
+              className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 font-display text-xs font-bold"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+              Cart ({cartCount})
+            </Link>
+          )}
         </div>
       </div>
 
@@ -214,16 +232,31 @@ export function PlansPage() {
                       </span>
                     </div>
 
-                    <Link
-                      to={`/plans/${plan.slug}`}
-                      className="clay-btn-primary inline-flex h-11 shrink-0 items-center gap-2 px-6 font-display text-[13px]"
-                    >
-                      <span>Pick Plan</span>
-                      <ArrowRight
-                        className="h-4 w-4 stroke-[2.5] transition-transform duration-200 group-hover:translate-x-1"
-                        aria-hidden="true"
-                      />
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleAddToCart(plan)}
+                        aria-label={`Add ${plan.name} to 26-day cart`}
+                        className={cn(
+                          'inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:-translate-y-0.5 active:scale-95',
+                          theme.dark
+                            ? 'bg-white/15 text-white hover:bg-white/25'
+                            : 'clay-btn-secondary'
+                        )}
+                      >
+                        <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <Link
+                        to={`/plans/${plan.slug}`}
+                        className="clay-btn-primary inline-flex h-11 shrink-0 items-center gap-2 px-6 font-display text-[13px]"
+                      >
+                        <span>Pick Plan</span>
+                        <ArrowRight
+                          className="h-4 w-4 stroke-[2.5] transition-transform duration-200 group-hover:translate-x-1"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </motion.article>
