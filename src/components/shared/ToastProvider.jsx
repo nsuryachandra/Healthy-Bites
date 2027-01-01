@@ -47,7 +47,7 @@ export function ToastProvider({ children }) {
       <div
         aria-live="polite"
         aria-label="Notifications"
-        className="pointer-events-none fixed right-4 bottom-20 left-4 z-[90] flex flex-col items-end gap-2.5 sm:bottom-6 sm:left-auto sm:w-96"
+        className="pointer-events-none fixed right-4 bottom-24 left-4 z-[120] flex flex-col items-end gap-2.5 lg:right-6 lg:bottom-6 lg:left-auto lg:w-96"
       >
         <AnimatePresence initial={false}>
           {toasts.map((item) => {

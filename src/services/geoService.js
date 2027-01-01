@@ -143,67 +143,134 @@ export function evaluateServiceZonesLocal({ lat = null, lng = null, postalCode =
   };
 }
 
+const PHOTON_BASE = 'https://photon.komoot.io';
+
+function extractPhotonAddress(feature) {
+  const props = feature?.properties || {};
+  const coords = feature?.geometry?.coordinates || [];
+  const buildingParts = [props.housenumber, props.name].filter(Boolean);
+  const road = props.street || '';
+  const uniqueBuilding = buildingParts.filter(
+    (part, idx, arr) =>
+      String(part).toLowerCase() !== String(road).toLowerCase() &&
+      arr.findIndex((x) => String(x).toLowerCase() === String(part).toLowerCase()) === idx
+  );
+  const line1 = [...uniqueBuilding, road].filter(Boolean).join(', ');
+  const line2 = props.district || props.locality || props.suburb || '';
+  const city = props.city || props.county || props.state_district || '';
+  const state = props.state || '';
+  const postalCode = String(props.postcode || '').replace(/\D/g, '').slice(0, 6);
+  const displayName = [line1, line2, city, state, postalCode, props.country]
+    .filter(Boolean)
+    .join(', ');
+
+  return {
+    displayName,
+    building: uniqueBuilding.join(', '),
+    line1: line1 || line2 || city,
+    line2,
+    city,
+    state,
+    postalCode,
+    lat: coords.length >= 2 ? Number(Number(coords[1]).toFixed(6)) : null,
+    lng: coords.length >= 2 ? Number(Number(coords[0]).toFixed(6)) : null,
+  };
+}
+
 /**
- * Throttled + cached reverse geocoding (respects Nominatim 1 req/sec policy).
- * Extracts building/plot/apartment/house details beyond just the road name.
+ * Swiggy/Zomato-style free open-source place & building search (Photon / OpenStreetMap).
+ * Zero API key required. Biased gently to the active map center (default Hyderabad).
+ */
+export async function searchPlaces(query, bias = MAP_CONFIG.defaultCenter) {
+  const q = String(query || '').trim();
+  if (q.length < 3) return [];
+
+  try {
+    const url =
+      `${PHOTON_BASE}/api/?q=${encodeURIComponent(q)}&limit=6&lang=en` +
+      `&lat=${encodeURIComponent(bias?.lat ?? MAP_CONFIG.defaultCenter.lat)}` +
+      `&lon=${encodeURIComponent(bias?.lng ?? MAP_CONFIG.defaultCenter.lng)}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data?.features || [])
+      .map((f, idx) => ({ id: `${f?.properties?.osm_id || idx}-${idx}`, ...extractPhotonAddress(f) }))
+      .filter((item) => item.lat != null && item.lng != null);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Multi-provider reverse geocoder:
+ * 1) Nominatim (zoom=19, namedetails=1 for exact building/plot/apartment)
+ * 2) Automatic fallback to Photon reverse if Nominatim rate-limits or fails.
  */
 export async function reverseGeocode(lat, lng) {
   const key = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
   if (geocodeCache.has(key)) return geocodeCache.get(key);
 
   const now = Date.now();
-  if (now - lastGeocodeAt < 1100) {
-    return null;
+  const canHitNominatim = now - lastGeocodeAt >= 1100;
+  if (canHitNominatim) {
+    lastGeocodeAt = now;
+    try {
+      const url = `${MAP_CONFIG.geocoderBaseUrl}/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=19&addressdetails=1&namedetails=1`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (res.ok) {
+        const data = await res.json();
+        const addr = data?.address || {};
+        const buildingParts = [
+          addr.house_number,
+          addr.house_name ||
+            addr.building ||
+            addr.apartment ||
+            addr.residential ||
+            addr.commercial ||
+            addr.amenity ||
+            addr.shop ||
+            addr.office ||
+            data?.name,
+          addr.block,
+        ]
+          .map((s) => (s ? String(s).trim() : ''))
+          .filter(Boolean);
+
+        const road = String(addr.road || addr.pedestrian || addr.footway || '').trim();
+        const uniqueBuilding = buildingParts.filter(
+          (part, idx, arr) =>
+            part.toLowerCase() !== road.toLowerCase() &&
+            arr.findIndex((x) => x.toLowerCase() === part.toLowerCase()) === idx
+        );
+
+        const locality = addr.neighbourhood || addr.quarter || addr.suburb || addr.city_district || '';
+        const result = {
+          displayName: data?.display_name || '',
+          building: uniqueBuilding.join(', '),
+          line1: [...uniqueBuilding, road].filter(Boolean).join(', ') || locality || '',
+          line2: locality,
+          city: addr.city || addr.town || addr.village || addr.state_district || '',
+          state: addr.state || '',
+          postalCode: String(addr.postcode || '').replace(/\D/g, '').slice(0, 6),
+        };
+        geocodeCache.set(key, result);
+        return result;
+      }
+    } catch {
+      // Fall through to Photon reverse geocoder
+    }
   }
-  lastGeocodeAt = now;
 
   try {
-    const url = `${MAP_CONFIG.geocoderBaseUrl}/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=19&addressdetails=1&namedetails=1`;
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const addr = data?.address || {};
-
-    const buildingParts = [
-      addr.house_number,
-      addr.house_name ||
-        addr.building ||
-        addr.apartment ||
-        addr.residential ||
-        addr.commercial ||
-        addr.amenity ||
-        addr.shop ||
-        addr.office ||
-        data?.name,
-      addr.block,
-    ]
-      .map((s) => (s ? String(s).trim() : ''))
-      .filter(Boolean);
-
-    // Avoid repeating the road name as the building name
-    const road = String(addr.road || addr.pedestrian || addr.footway || '').trim();
-    const uniqueBuilding = buildingParts.filter(
-      (part, idx, arr) =>
-        part.toLowerCase() !== road.toLowerCase() &&
-        arr.findIndex((x) => x.toLowerCase() === part.toLowerCase()) === idx
+    const pRes = await fetch(
+      `${PHOTON_BASE}/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&lang=en`,
+      { headers: { Accept: 'application/json' } }
     );
-
-    const locality = addr.neighbourhood || addr.quarter || addr.suburb || addr.city_district || '';
-    const line1 = [...uniqueBuilding, road].filter(Boolean).join(', ');
-    const line2 = locality;
-    const building = uniqueBuilding.join(', ');
-
-    const result = {
-      displayName: data?.display_name || '',
-      building,
-      line1: line1 || locality || '',
-      line2,
-      city: addr.city || addr.town || addr.village || addr.state_district || '',
-      state: addr.state || '',
-      postalCode: String(addr.postcode || '').replace(/\D/g, '').slice(0, 6),
-    };
+    if (!pRes.ok) return null;
+    const pData = await pRes.json();
+    const feat = pData?.features?.[0];
+    if (!feat) return null;
+    const result = extractPhotonAddress(feat);
     geocodeCache.set(key, result);
     return result;
   } catch {
@@ -211,15 +278,10 @@ export async function reverseGeocode(lat, lng) {
   }
 }
 
-/**
- * Requests foreground browser GPS permission gracefully (fresh high-accuracy lock).
- */
-export function requestCurrentBrowserPosition(
-  options = { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
-) {
+function getBrowserPositionOnce(options) {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('Geolocation is not supported by this browser.'));
+      reject(new Error('Geolocation is not supported on this device.'));
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -229,16 +291,85 @@ export function requestCurrentBrowserPosition(
           lng: Number(pos.coords.longitude.toFixed(6)),
           accuracy: pos.coords.accuracy,
         }),
-      (err) => {
-        if (err.code === 1) {
-          reject(new Error('Location permission denied. You can still pin or type your address manually.'));
-        } else {
-          reject(new Error('Could not determine current location right now.'));
-        }
-      },
+      reject,
       options
     );
   });
+}
+
+/**
+ * Production Android + Web location engine:
+ * - On Capacitor Android APK: uses native `@capacitor/geolocation` with runtime permission dialog.
+ * - Uses 2-stage indoor-safe lock: sharp GPS first, then automatic Wi-Fi/cell fused fallback
+ *   so users indoors never hit "Could not determine current location right now."
+ */
+export async function requestCurrentBrowserPosition() {
+  const isCapacitor =
+    typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+
+  if (isCapacitor) {
+    try {
+      const { Geolocation } = await import('@capacitor/geolocation');
+      const perm = await Geolocation.checkPermissions();
+      if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+        const req = await Geolocation.requestPermissions();
+        if (req.location !== 'granted' && req.coarseLocation !== 'granted') {
+          throw new Error('Location permission denied. Enable it in Settings or search your area above.');
+        }
+      }
+
+      try {
+        const pos = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: true,
+          timeout: 9000,
+          maximumAge: 0,
+        });
+        return {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: pos.coords.accuracy,
+        };
+      } catch {
+        // Indoor fallback: balanced Wi-Fi / cell fused location
+        const pos = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 60000,
+        });
+        return {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: pos.coords.accuracy,
+        };
+      }
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (/denied/i.test(msg)) throw err;
+      throw new Error('Turn ON device Location (GPS) and tap Use my location again, or search your area above.');
+    }
+  }
+
+  // Web browser 2-stage GPS -> Wi-Fi/cell fallback
+  try {
+    return await getBrowserPositionOnce({
+      enableHighAccuracy: true,
+      timeout: 9000,
+      maximumAge: 0,
+    });
+  } catch (err) {
+    if (err?.code === 1) {
+      throw new Error('Location permission denied. Search your building/area above or pin on the map.');
+    }
+    try {
+      return await getBrowserPositionOnce({
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 60000,
+      });
+    } catch {
+      throw new Error('Turn ON device Location (GPS), or search your building/area above.');
+    }
+  }
 }
 
 /**

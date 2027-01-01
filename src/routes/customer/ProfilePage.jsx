@@ -8,6 +8,7 @@ import {
   Edit3,
   MapPin,
   Plus,
+  Search,
   Trash2,
   User,
   XCircle,
@@ -33,6 +34,7 @@ import {
   MAP_CONFIG,
   requestCurrentBrowserPosition,
   reverseGeocode,
+  searchPlaces,
 } from '@/services/geoService';
 import { checkServiceability, fetchActiveServiceZones } from '@/services/zonesService';
 import { accountDeletionSchema, addressSchema, profileSchema } from '@/utils/validation';
@@ -63,6 +65,9 @@ export function ProfilePage() {
   const [pinAccuracy, setPinAccuracy] = useState(null);
   const [geoPreview, setGeoPreview] = useState('');
   const [locating, setLocating] = useState(false);
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [placeResults, setPlaceResults] = useState([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [zoneCheck, setZoneCheck] = useState(null);
   const [checkingZone, setCheckingZone] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -104,6 +109,27 @@ export function ProfilePage() {
     resolver: zodResolver(accountDeletionSchema),
     defaultValues: { confirmEmail: '', reason: '', acknowledged: false },
   });
+
+  useEffect(() => {
+    if (!addrModalOpen || placeQuery.trim().length < 3) {
+      setPlaceResults([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setSearchingPlaces(true);
+    const timer = window.setTimeout(async () => {
+      const results = await searchPlaces(placeQuery, pinCoords || MAP_CONFIG.defaultCenter);
+      if (!cancelled) {
+        setPlaceResults(results);
+        setSearchingPlaces(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addrModalOpen, placeQuery]);
 
   useEffect(() => {
     if (!addrModalOpen) return undefined;
@@ -221,6 +247,8 @@ export function ProfilePage() {
     setPinCoords(null);
     setPinAccuracy(null);
     setGeoPreview('');
+    setPlaceQuery('');
+    setPlaceResults([]);
     setZoneCheck(null);
     addressForm.reset({
       ...DEFAULT_ADDR_FORM,
@@ -271,6 +299,21 @@ export function ProfilePage() {
       if (/^[0-9]{6}$/.test(geo.postalCode || '')) {
         addressForm.setValue('postalCode', geo.postalCode);
       }
+    }
+  };
+
+  const handleSelectPlace = (place) => {
+    setPlaceQuery(place.building || place.line1 || '');
+    setPlaceResults([]);
+    setPinCoords({ lat: place.lat, lng: place.lng });
+    setPinAccuracy(null);
+    setGeoPreview(place.displayName || '');
+    if (place.line1) addressForm.setValue('line1', place.line1);
+    if (place.line2) addressForm.setValue('line2', place.line2);
+    if (place.city) addressForm.setValue('city', place.city);
+    if (place.state) addressForm.setValue('state', place.state);
+    if (/^[0-9]{6}$/.test(place.postalCode || '')) {
+      addressForm.setValue('postalCode', place.postalCode);
     }
   };
 
@@ -461,11 +504,44 @@ export function ProfilePage() {
         size="lg"
       >
         <form onSubmit={addressForm.handleSubmit((v) => addressMutation.mutate(v))} className="space-y-3">
-          {/* Interactive Map Pin Picker (optional alongside manual entry) */}
-          <div className="space-y-2 rounded-2xl border border-border bg-surface-tint/60 p-3">
+          {/* Swiggy/Zomato-style Search + Satellite Pin Picker */}
+          <div className="space-y-2.5 rounded-2xl border border-border bg-surface-tint/60 p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+              <input
+                type="text"
+                value={placeQuery}
+                onChange={(e) => setPlaceQuery(e.target.value)}
+                placeholder="Search building, apartment, colony or landmark..."
+                aria-label="Search building or area"
+                className="clay-input h-10 w-full pr-3 pl-9 text-xs"
+              />
+              {searchingPlaces && (
+                <span className="absolute top-1/2 right-3 -translate-y-1/2 text-[10px] text-ink-muted">
+                  Searching…
+                </span>
+              )}
+              {placeResults.length > 0 && (
+                <ul className="absolute top-11 right-0 left-0 z-[1100] max-h-48 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5 shadow-xl">
+                  {placeResults.map((place) => (
+                    <li key={place.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPlace(place)}
+                        className="w-full cursor-pointer rounded-xl px-3 py-2 text-left text-xs hover:bg-surface-tint"
+                      >
+                        <p className="font-bold text-ink">{place.building || place.line1}</p>
+                        <p className="truncate text-[11px] text-ink-muted">{place.displayName}</p>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold text-ink">
-                Click map to drop a delivery pin (optional)
+                Drag pin to your exact building / gate
               </p>
               <Button
                 type="button"
@@ -509,11 +585,15 @@ export function ProfilePage() {
                       label={`Serviceable${zoneCheck.zone_name || zoneCheck.zoneName ? ` · ${zoneCheck.zone_name || zoneCheck.zoneName}` : ''}`}
                     />
                   ) : (
-                    <Badge
-                      tone={zoneCheck.zonesConfigured === false || zoneCheck.zones_configured === false ? 'warning' : 'danger'}
-                      icon={XCircle}
-                      label={zoneCheck.reason || 'Outside active delivery zone'}
-                    />
+                    <p
+                      className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold ${
+                        zoneCheck.zonesConfigured === false || zoneCheck.zones_configured === false
+                          ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-ink)]'
+                          : 'bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]'
+                      }`}
+                    >
+                      {zoneCheck.reason || 'Outside active delivery zone'}
+                    </p>
                   )
                 ) : null}
               </div>
