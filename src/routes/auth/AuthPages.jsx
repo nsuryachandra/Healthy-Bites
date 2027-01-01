@@ -203,7 +203,7 @@ function AuthShell({
       </div>
 
       {/* RIGHT: Floating Pills + Centered Tactile Clay Card */}
-      <div className="relative flex min-h-dvh flex-col items-center justify-center px-1 pt-14 pb-6 lg:col-span-6 lg:h-full lg:min-h-0 lg:px-0 lg:py-0">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center px-1 pt-16 pb-10 lg:col-span-6 lg:h-full lg:min-h-0 lg:px-0 lg:py-0">
         <div className="absolute inset-x-1 top-3 z-10 flex items-center justify-between lg:inset-x-0 lg:top-0">
           <Link
             to="/"

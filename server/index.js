@@ -135,9 +135,12 @@ export function parseAllowedOrigins(raw = process.env.ALLOWED_ORIGINS || '') {
     .filter(Boolean);
 }
 
+const DEFAULT_MOBILE_ORIGINS = ['https://localhost', 'capacitor://localhost'];
+
 export function isAllowedOrigin(origin, allowedOrigins = parseAllowedOrigins()) {
   if (!origin) return false;
   if (allowedOrigins.includes('*')) return true;
+  if (DEFAULT_MOBILE_ORIGINS.includes(origin)) return true;
   return allowedOrigins.includes(origin);
 }
 
