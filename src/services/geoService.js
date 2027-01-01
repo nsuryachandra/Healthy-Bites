@@ -18,6 +18,9 @@ export const MAP_CONFIG = {
   tileAttribution:
     import.meta.env.VITE_TILE_ATTRIBUTION?.trim() ||
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  satelliteTileUrl:
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  satelliteAttribution: 'Tiles &copy; Esri',
   geocoderBaseUrl:
     import.meta.env.VITE_GEOCODER_URL?.trim() ||
     'https://nominatim.openstreetmap.org',
@@ -142,9 +145,10 @@ export function evaluateServiceZonesLocal({ lat = null, lng = null, postalCode =
 
 /**
  * Throttled + cached reverse geocoding (respects Nominatim 1 req/sec policy).
+ * Extracts building/plot/apartment/house details beyond just the road name.
  */
 export async function reverseGeocode(lat, lng) {
-  const key = `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
+  const key = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
   if (geocodeCache.has(key)) return geocodeCache.get(key);
 
   const now = Date.now();
@@ -154,21 +158,51 @@ export async function reverseGeocode(lat, lng) {
   lastGeocodeAt = now;
 
   try {
-    const url = `${MAP_CONFIG.geocoderBaseUrl}/reverse?format=json&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`;
+    const url = `${MAP_CONFIG.geocoderBaseUrl}/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=19&addressdetails=1&namedetails=1`;
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return null;
     const data = await res.json();
     const addr = data?.address || {};
+
+    const buildingParts = [
+      addr.house_number,
+      addr.house_name ||
+        addr.building ||
+        addr.apartment ||
+        addr.residential ||
+        addr.commercial ||
+        addr.amenity ||
+        addr.shop ||
+        addr.office ||
+        data?.name,
+      addr.block,
+    ]
+      .map((s) => (s ? String(s).trim() : ''))
+      .filter(Boolean);
+
+    // Avoid repeating the road name as the building name
+    const road = String(addr.road || addr.pedestrian || addr.footway || '').trim();
+    const uniqueBuilding = buildingParts.filter(
+      (part, idx, arr) =>
+        part.toLowerCase() !== road.toLowerCase() &&
+        arr.findIndex((x) => x.toLowerCase() === part.toLowerCase()) === idx
+    );
+
+    const locality = addr.neighbourhood || addr.quarter || addr.suburb || addr.city_district || '';
+    const line1 = [...uniqueBuilding, road].filter(Boolean).join(', ');
+    const line2 = locality;
+    const building = uniqueBuilding.join(', ');
+
     const result = {
       displayName: data?.display_name || '',
-      line1: [addr.house_number, addr.road, addr.suburb || addr.neighbourhood]
-        .filter(Boolean)
-        .join(', '),
+      building,
+      line1: line1 || locality || '',
+      line2,
       city: addr.city || addr.town || addr.village || addr.state_district || '',
       state: addr.state || '',
-      postalCode: addr.postcode || '',
+      postalCode: String(addr.postcode || '').replace(/\D/g, '').slice(0, 6),
     };
     geocodeCache.set(key, result);
     return result;
@@ -178,9 +212,11 @@ export async function reverseGeocode(lat, lng) {
 }
 
 /**
- * Requests foreground browser GPS permission gracefully (never forced).
+ * Requests foreground browser GPS permission gracefully (fresh high-accuracy lock).
  */
-export function requestCurrentBrowserPosition(options = { enableHighAccuracy: true, timeout: 10000 }) {
+export function requestCurrentBrowserPosition(
+  options = { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
+) {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       reject(new Error('Geolocation is not supported by this browser.'));

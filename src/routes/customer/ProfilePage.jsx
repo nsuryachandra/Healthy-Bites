@@ -60,6 +60,8 @@ export function ProfilePage() {
   const [addrModalOpen, setAddrModalOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState(null);
   const [pinCoords, setPinCoords] = useState(null);
+  const [pinAccuracy, setPinAccuracy] = useState(null);
+  const [geoPreview, setGeoPreview] = useState('');
   const [locating, setLocating] = useState(false);
   const [zoneCheck, setZoneCheck] = useState(null);
   const [checkingZone, setCheckingZone] = useState(false);
@@ -217,6 +219,8 @@ export function ProfilePage() {
   const openNewAddress = () => {
     setEditingAddressId(null);
     setPinCoords(null);
+    setPinAccuracy(null);
+    setGeoPreview('');
     setZoneCheck(null);
     addressForm.reset({
       ...DEFAULT_ADDR_FORM,
@@ -228,6 +232,8 @@ export function ProfilePage() {
 
   const openEditAddress = (addr) => {
     setEditingAddressId(addr.id);
+    setPinAccuracy(null);
+    setGeoPreview('');
     setPinCoords(
       addr.latitude != null && addr.longitude != null
         ? { lat: Number(addr.latitude), lng: Number(addr.longitude) }
@@ -250,12 +256,19 @@ export function ProfilePage() {
 
   const handlePickLocation = async (coords) => {
     setPinCoords(coords);
+    if (coords.accuracy != null) {
+      setPinAccuracy(Math.round(coords.accuracy));
+    } else {
+      setPinAccuracy(null);
+    }
     const geo = await reverseGeocode(coords.lat, coords.lng);
     if (geo) {
-      if (geo.line1 && !addressForm.getValues('line1')) addressForm.setValue('line1', geo.line1);
-      if (geo.city && !addressForm.getValues('city')) addressForm.setValue('city', geo.city);
-      if (geo.state && !addressForm.getValues('state')) addressForm.setValue('state', geo.state);
-      if (/^[0-9]{6}$/.test(geo.postalCode || '') && !addressForm.getValues('postalCode')) {
+      setGeoPreview(geo.displayName || '');
+      if (geo.line1) addressForm.setValue('line1', geo.line1);
+      if (geo.line2) addressForm.setValue('line2', geo.line2);
+      if (geo.city) addressForm.setValue('city', geo.city);
+      if (geo.state) addressForm.setValue('state', geo.state);
+      if (/^[0-9]{6}$/.test(geo.postalCode || '')) {
         addressForm.setValue('postalCode', geo.postalCode);
       }
     }
@@ -266,7 +279,12 @@ export function ProfilePage() {
     try {
       const coords = await requestCurrentBrowserPosition();
       await handlePickLocation(coords);
-      toast.success('Pin dropped at your current location', 'Review and adjust fields manually if needed.');
+      toast.success(
+        'Location detected',
+        coords.accuracy
+          ? `Pin accuracy ~±${Math.round(coords.accuracy)} m. Drag the pin onto your exact building/gate in Satellite view if needed.`
+          : 'Drag the pin onto your exact building/gate if needed.'
+      );
     } catch (err) {
       toast.info('Manual address available', err.message);
     } finally {
@@ -462,40 +480,51 @@ export function ProfilePage() {
             </div>
             <MapView
               center={pinCoords || MAP_CONFIG.defaultCenter}
-              zoom={pinCoords ? 15 : 11}
-              heightClass="h-48"
+              zoom={pinCoords ? 18 : 12}
+              heightClass="h-56"
               polygons={zonePolygons}
               circles={zoneCircles}
+              allowLayerToggle
               markers={
                 pinCoords
-                  ? [{ id: 'pin', lat: pinCoords.lat, lng: pinCoords.lng, color: '#FF551A', label: 'P' }]
+                  ? [{ id: 'pin', lat: pinCoords.lat, lng: pinCoords.lng, color: '#FF551A', label: 'P', draggable: true }]
                   : []
               }
               onPickLocation={handlePickLocation}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-mono text-ink-muted">
-                {pinCoords
-                  ? `Pinned: ${pinCoords.lat.toFixed(5)}, ${pinCoords.lng.toFixed(5)}`
-                  : 'Manual entry works even without dropping a pin.'}
-              </span>
-              {checkingZone ? (
-                <span className="text-ink-muted">Checking serviceability...</span>
-              ) : zoneCheck ? (
-                zoneCheck.serviceable ? (
-                  <Badge
-                    tone="success"
-                    icon={CheckCircle2}
-                    label={`Serviceable${zoneCheck.zone_name || zoneCheck.zoneName ? ` · ${zoneCheck.zone_name || zoneCheck.zoneName}` : ''}`}
-                  />
-                ) : (
-                  <Badge
-                    tone={zoneCheck.zonesConfigured === false || zoneCheck.zones_configured === false ? 'warning' : 'danger'}
-                    icon={XCircle}
-                    label={zoneCheck.reason || 'Outside active delivery zone'}
-                  />
-                )
-              ) : null}
+            <div className="space-y-1.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-ink-muted">
+                  {pinCoords
+                    ? `Pin: ${pinCoords.lat.toFixed(5)}, ${pinCoords.lng.toFixed(5)}${pinAccuracy ? ` (±${pinAccuracy} m)` : ''}`
+                    : 'Switch to Satellite & drag the pin right onto your building/plot.'}
+                </span>
+                {checkingZone ? (
+                  <span className="text-ink-muted">Checking serviceability...</span>
+                ) : zoneCheck ? (
+                  zoneCheck.serviceable ? (
+                    <Badge
+                      tone="success"
+                      icon={CheckCircle2}
+                      label={`Serviceable${zoneCheck.zone_name || zoneCheck.zoneName ? ` · ${zoneCheck.zone_name || zoneCheck.zoneName}` : ''}`}
+                    />
+                  ) : (
+                    <Badge
+                      tone={zoneCheck.zonesConfigured === false || zoneCheck.zones_configured === false ? 'warning' : 'danger'}
+                      icon={XCircle}
+                      label={zoneCheck.reason || 'Outside active delivery zone'}
+                    />
+                  )
+                ) : null}
+              </div>
+              {geoPreview && (
+                <p className="rounded-xl bg-white/80 px-2.5 py-1.5 text-[11px] leading-snug text-ink-secondary dark:bg-[#0c2d20]">
+                  {geoPreview}
+                </p>
+              )}
+              <p className="text-[11px] text-ink-muted">
+                Tip: Maps detect the road/building block. Add your exact flat, plot, or gate number below for pinpoint doorstep delivery.
+              </p>
             </div>
           </div>
 
@@ -504,10 +533,16 @@ export function ProfilePage() {
             <Input label="Recipient name" required {...addressForm.register('recipientName')} error={addressForm.formState.errors.recipientName?.message} />
           </div>
           <Input label="Phone" required {...addressForm.register('phone')} error={addressForm.formState.errors.phone?.message} />
-          <Input label="Address line 1" required {...addressForm.register('line1')} error={addressForm.formState.errors.line1?.message} />
+          <Input
+            label="Flat / Plot / Building No. & Street"
+            required
+            placeholder="e.g., Flat 302, Plot 45, Sri Sai Residency, Road No. 12"
+            {...addressForm.register('line1')}
+            error={addressForm.formState.errors.line1?.message}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Address line 2 (optional)" {...addressForm.register('line2')} />
-            <Input label="Landmark (optional)" {...addressForm.register('landmark')} />
+            <Input label="Area / Colony (optional)" {...addressForm.register('line2')} />
+            <Input label="Landmark / Gate (optional)" {...addressForm.register('landmark')} />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <Input label="City" required {...addressForm.register('city')} error={addressForm.formState.errors.city?.message} />

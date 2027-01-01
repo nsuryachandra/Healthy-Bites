@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { MAP_CONFIG } from '@/services/geoService';
@@ -7,19 +7,18 @@ import { cn } from '@/lib/cn';
 function makeColoredDotIcon(color = '#FF551A', label = '') {
   return L.divIcon({
     className: 'hb-map-dot-icon',
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${color};border:3px solid #FFFFFF;box-shadow:0 6px 14px rgba(6,44,30,0.28);color:#FFFFFF;font-family:Inter,sans-serif;font-size:11px;font-weight:800;">${label}</div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:${color};border:3px solid #FFFFFF;box-shadow:0 8px 18px rgba(6,44,30,0.34);color:#FFFFFF;font-family:Inter,sans-serif;font-size:11px;font-weight:800;">${label}</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
   });
 }
 
 /**
  * Reusable pure-JS OpenStreetMap / Leaflet wrapper (zero React 19 peer conflicts).
  * Supports:
- *   - Interactive pin picker (`onPickLocation`)
- *   - Multiple custom markers (`markers`: [{ id, lat, lng, color, label, popup }])
- *   - Radius circles (`circles`: [{ id, lat, lng, radiusMeters, color }])
- *   - Polygon overlays (`polygons`: [{ id, geojson, color, name }])
+ *   - Interactive pin picker (`onPickLocation`) with draggable marker
+ *   - Street / Satellite toggle (`allowLayerToggle`) for exact building/plot roof pinning
+ *   - Multiple custom markers, radius circles, and GeoJSON polygon overlays
  */
 export function MapView({
   center = MAP_CONFIG.defaultCenter,
@@ -29,13 +28,17 @@ export function MapView({
   circles = [],
   polygons = [],
   onPickLocation,
+  allowLayerToggle = Boolean(onPickLocation),
   className,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const tileRef = useRef(null);
   const layerGroupRef = useRef(null);
   const pickHandlerRef = useRef(onPickLocation);
   pickHandlerRef.current = onPickLocation;
+
+  const [mapStyle, setMapStyle] = useState('street');
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return undefined;
@@ -43,13 +46,16 @@ export function MapView({
     const map = L.map(containerRef.current, {
       center: [center.lat, center.lng],
       zoom,
+      maxZoom: 20,
       scrollWheelZoom: false,
     });
 
-    L.tileLayer(MAP_CONFIG.tileUrl, {
+    const baseTile = L.tileLayer(MAP_CONFIG.tileUrl, {
       attribution: MAP_CONFIG.tileAttribution,
-      maxZoom: 19,
+      maxZoom: 20,
+      maxNativeZoom: 19,
     }).addTo(map);
+    tileRef.current = baseTile;
 
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -64,23 +70,41 @@ export function MapView({
       }
     });
 
-    // Ensure proper layout inside modals or animated containers
     const timer = window.setTimeout(() => map.invalidateSize(), 200);
 
     return () => {
       window.clearTimeout(timer);
       map.remove();
       mapRef.current = null;
+      tileRef.current = null;
       layerGroupRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Switch between Street (OSM) and Satellite (Esri World Imagery)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileRef.current) {
+      map.removeLayer(tileRef.current);
+    }
+    const url = mapStyle === 'satellite' ? MAP_CONFIG.satelliteTileUrl : MAP_CONFIG.tileUrl;
+    const attr =
+      mapStyle === 'satellite' ? MAP_CONFIG.satelliteAttribution : MAP_CONFIG.tileAttribution;
+    tileRef.current = L.tileLayer(url, {
+      attribution: attr,
+      maxZoom: 20,
+      maxNativeZoom: mapStyle === 'satellite' ? 18 : 19,
+    }).addTo(map);
+  }, [mapStyle]);
+
   useEffect(() => {
     if (mapRef.current && center?.lat != null && center?.lng != null) {
-      mapRef.current.setView([center.lat, center.lng], mapRef.current.getZoom());
+      const targetZoom = Math.max(mapRef.current.getZoom(), zoom);
+      mapRef.current.setView([center.lat, center.lng], targetZoom);
     }
-  }, [center?.lat, center?.lng]);
+  }, [center?.lat, center?.lng, zoom]);
 
   useEffect(() => {
     const group = layerGroupRef.current;
@@ -118,9 +142,22 @@ export function MapView({
 
     markers.forEach((m) => {
       if (m?.lat == null || m?.lng == null) return;
+      const isDraggable = Boolean(m.draggable && pickHandlerRef.current);
       const marker = L.marker([m.lat, m.lng], {
         icon: makeColoredDotIcon(m.color || '#FF551A', m.label || ''),
+        draggable: isDraggable,
       });
+      if (isDraggable) {
+        marker.on('dragend', () => {
+          const p = marker.getLatLng();
+          if (pickHandlerRef.current) {
+            pickHandlerRef.current({
+              lat: Number(p.lat.toFixed(6)),
+              lng: Number(p.lng.toFixed(6)),
+            });
+          }
+        });
+      }
       if (m.popup) {
         marker.bindPopup(String(m.popup));
       }
@@ -130,12 +167,43 @@ export function MapView({
 
   return (
     <div
-      ref={containerRef}
       className={cn(
         'relative z-0 w-full overflow-hidden rounded-2xl border border-border bg-[#EFF7F2]',
         heightClass,
         className
       )}
-    />
+    >
+      <div ref={containerRef} className="h-full w-full" />
+      {allowLayerToggle && (
+        <div className="pointer-events-auto absolute top-2.5 right-2.5 z-[500] flex overflow-hidden rounded-full bg-white/95 p-0.5 text-[10.5px] font-bold shadow-md backdrop-blur-sm">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMapStyle('street');
+            }}
+            className={cn(
+              'cursor-pointer rounded-full px-2.5 py-1 transition-colors',
+              mapStyle === 'street' ? 'bg-[#062C1E] text-white' : 'text-[#3F5C50]'
+            )}
+          >
+            Map
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMapStyle('satellite');
+            }}
+            className={cn(
+              'cursor-pointer rounded-full px-2.5 py-1 transition-colors',
+              mapStyle === 'satellite' ? 'bg-[#062C1E] text-white' : 'text-[#3F5C50]'
+            )}
+          >
+            Satellite
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
