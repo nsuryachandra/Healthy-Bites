@@ -14,9 +14,10 @@ export async function syncNativeStatusBar(theme) {
   if (!isNativePlatform()) return;
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar');
+    await StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
     await StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light });
     await StatusBar.setBackgroundColor({
-      color: theme === 'dark' ? '#18251D' : '#F8F7EF',
+      color: theme === 'dark' ? '#071E15' : '#F4FAF6',
     });
   } catch {
     // Ignore when plugin is unavailable

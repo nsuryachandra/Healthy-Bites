@@ -68,7 +68,7 @@ export function HomePage() {
           HERO — Playful Puffy Claymorphism (Fits 100vh Cleanly)
           ============================================================ */}
       <section className="flex flex-col justify-between overflow-x-clip lg:min-h-[calc(100dvh-88px)]">
-        <div className="mx-auto flex w-full max-w-[1260px] flex-1 flex-col items-center justify-center px-4 pt-9 pb-6 sm:px-6 lg:px-8 lg:pt-10 lg:pb-5">
+        <div className="mx-auto flex w-full max-w-[1260px] flex-1 flex-col items-center justify-center px-4 pt-5 pb-6 sm:px-6 lg:px-8 lg:pt-10 lg:pb-5">
           {/* Expressive Headline + Subcopy + Tactile Clay CTAs */}
           <div className="mx-auto max-w-3xl text-center">
             <motion.h1
@@ -91,8 +91,8 @@ export function HomePage() {
               transition={{ duration: 0.5, delay: 0.08, ease: EASE_OUT }}
               className="mx-auto mb-6 max-w-[54ch] text-balance text-[14.5px] leading-relaxed text-[#3F5C50] dark:text-[#bdd8c9] sm:text-[15.5px] md:mb-7"
             >
-              Chef-cooked chicken bowls, cold-pressed juices &amp; orchard fruit boxes—dropped fresh
-              at your door.
+              Chef-cooked chicken bowls, cold-pressed juices &amp; orchard fruit boxes, dropped
+              fresh at your door.
             </motion.p>
 
             <motion.div

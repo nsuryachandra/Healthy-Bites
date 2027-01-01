@@ -203,8 +203,8 @@ function AuthShell({
       </div>
 
       {/* RIGHT: Floating Pills + Centered Tactile Clay Card */}
-      <div className="relative flex min-h-dvh flex-col items-center justify-center lg:col-span-6 lg:h-full lg:min-h-0">
-        <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center px-1 pt-14 pb-6 lg:col-span-6 lg:h-full lg:min-h-0 lg:px-0 lg:py-0">
+        <div className="absolute inset-x-1 top-3 z-10 flex items-center justify-between lg:inset-x-0 lg:top-0">
           <Link
             to="/"
             className="clay-btn-secondary inline-flex h-9 items-center gap-1.5 px-4 text-xs"
@@ -219,7 +219,7 @@ function AuthShell({
           initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-          className="clay-card mx-auto mt-12 w-full max-w-[430px] p-5 sm:p-6 lg:mt-0"
+          className="clay-card mx-auto w-full max-w-[430px] p-5 sm:p-6"
         >
           {badge && (
             <span className="clay-sticker mb-2 inline-flex items-center gap-1.5 bg-[#FFF1EE] px-3 py-1 text-[10.5px] font-bold tracking-[0.1em] text-[#FF551A] uppercase">
